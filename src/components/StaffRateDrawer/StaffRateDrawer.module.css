@@ -228,6 +228,11 @@
   width: 100%;
 }
 
+.currentValue {
+  font-size: 16px;
+  font-weight: 500;
+}
+
 .fieldHint {
   font-size: 14px;
   line-height: 1.29;

@@ -43,6 +43,25 @@ const employeeFieldByKey = employeeFields.reduce((acc, field) => {
   return acc;
 }, {});
 
+// Запис історії, чинний на дату (ISO "YYYY-MM-DD"); при однаковій даті — пізніше внесений.
+const getEntryOnDate = (history, isoDate) =>
+  history
+    .filter(item => item.effective_date && item.effective_date <= isoDate)
+    .sort(
+      (a, b) =>
+        a.effective_date.localeCompare(b.effective_date) ||
+        dayjs(a.created_at).valueOf() - dayjs(b.created_at).valueOf()
+    )
+    .at(-1) || null;
+
+// Найближча запланована зміна (дата дії після сьогодні).
+const getNextEntry = (history, isoToday) =>
+  history
+    .filter(item => item.effective_date && item.effective_date > isoToday)
+    .sort((a, b) => a.effective_date.localeCompare(b.effective_date))[0] || null;
+
+const formatEffectiveDate = isoDate => dayjs(isoDate).format('DD.MM.YYYY');
+
 const drawerCustomStyles = {
   position: 'fixed',
   top: 0,
@@ -133,9 +152,21 @@ const StaffRateDrawer = ({
     ...taxHistory.map(item => ({ ...item, type: 'tax' })),
   ].sort((a, b) => dayjs(b.created_at).valueOf() - dayjs(a.created_at).valueOf());
 
+  const isoToday = dayjs().format('YYYY-MM-DD');
+  const currentRate = getEntryOnDate(rateHistory, isoToday);
+  const nextRate = getNextEntry(rateHistory, isoToday);
+  const currentTax = getEntryOnDate(taxHistory, isoToday);
+  const nextTax = getNextEntry(taxHistory, isoToday);
+  // Без історії — податок з призначення (діє з дати прийому).
+  const currentTaxFormula = taxHistory.length ? currentTax?.tax_formula : savedTaxFormula;
+
+  // Податок, який уже діятиме на обрану дату — такий самий зберігати нема сенсу.
+  const taxOnSelectedDate = taxHistory.length
+    ? getEntryOnDate(taxHistory, dayjs(taxDate).format('YYYY-MM-DD'))?.tax_formula ?? null
+    : savedTaxFormula || null;
+
   const canSave = rateValue.trim() !== '' && !!currency && !!rateDate;
-  const isTaxFormulaChanged =
-    taxFormula !== savedTaxFormula || !dayjs(taxDate).isSame(dayjs(), 'day');
+  const isTaxFormulaChanged = (taxFormula || null) !== taxOnSelectedDate;
   const hasUnsavedChanges = rateValue.trim() !== '' || isTaxFormulaChanged;
 
   const handleRequestClose = () => {
@@ -229,7 +260,9 @@ const StaffRateDrawer = ({
       onSaved();
     } catch (error) {
       const retry = () => handleSaveTaxFormula({ confirmRetroactive: true });
-      if (confirmRetroactive || !handleRetroactiveError(error, retry)) {
+      if (error?.response?.data?.code === 'TAX_UNCHANGED') {
+        Notify.warning(error.response.data.message);
+      } else if (confirmRetroactive || !handleRetroactiveError(error, retry)) {
         Notify.failure('Не вдалося оновити податки.');
       }
     } finally {
@@ -258,7 +291,9 @@ const StaffRateDrawer = ({
       onSaved();
     } catch (error) {
       const retry = () => handleSaveTaxEdit(taxId, { confirmRetroactive: true });
-      if (confirmRetroactive || !handleRetroactiveError(error, retry)) {
+      if (error?.response?.data?.code === 'TAX_UNCHANGED') {
+        Notify.warning(error.response.data.message);
+      } else if (confirmRetroactive || !handleRetroactiveError(error, retry)) {
         Notify.failure('Не вдалося оновити запис.');
       }
     } finally {
@@ -382,6 +417,14 @@ const StaffRateDrawer = ({
 
         <div className={style.section}>
           <p className={style.sectionTitle}>Оплата праці</p>
+          <p className={style.currentValue}>
+            Зараз: {currentTaxFormula || 'податок не обрано'}
+            {currentTax && ` з ${formatEffectiveDate(currentTax.effective_date)}`}
+            {nextTax &&
+              ` • з ${formatEffectiveDate(nextTax.effective_date)}: ${
+                nextTax.tax_formula || 'не обрано'
+              }`}
+          </p>
           <div className={`${style.field} ${style.styledFormField}`}>
             <Form
               key={selectedAssignment.id}
@@ -404,7 +447,7 @@ const StaffRateDrawer = ({
             />
           </div>
           <div className={style.field}>
-            <p className={style.fieldLabel}>Дата, з якої діє податок</p>
+            <p className={style.fieldLabel}>Новий податок діє з</p>
             <DatePicker
               selected={taxDate}
               onChange={date => setTaxDate(date)}
@@ -422,6 +465,19 @@ const StaffRateDrawer = ({
               {savingTaxFormula ? 'Зберігаю...' : 'Зберегти податки'}
             </button>
           </div>
+          <p className={style.currentValue}>
+            Зараз:{' '}
+            {currentRate
+              ? `${formatRate(currentRate.rate, currentRate.currency)} з ${formatEffectiveDate(
+                  currentRate.effective_date
+                )}`
+              : 'ставку не задано'}
+            {nextRate &&
+              ` • з ${formatEffectiveDate(nextRate.effective_date)}: ${formatRate(
+                nextRate.rate,
+                nextRate.currency
+              )}`}
+          </p>
           <div className={style.salaryRow}>
             <div className={style.field}>
               <p className={style.fieldLabel}>Ставка</p>
@@ -461,7 +517,7 @@ const StaffRateDrawer = ({
             </div>
           </div>
           <div className={style.field}>
-            <p className={style.fieldLabel}>Дата, з якої діє ставка</p>
+            <p className={style.fieldLabel}>Нова ставка діє з</p>
             <DatePicker
               selected={rateDate}
               onChange={date => setRateDate(date)}
