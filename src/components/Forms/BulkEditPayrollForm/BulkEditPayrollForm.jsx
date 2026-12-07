@@ -91,18 +91,23 @@ const BulkEditPayrollForm = ({
       </p>
 
       <div className={style.chipsList}>
-        {employees.map(employee => (
-          <span key={employee.id} className={style.chip}>
+        {employees.map(employee => {
+          // Рядок відомості = призначення: одна людина може бути обрана двічі.
+          const rowKey = employee.assignment_id ?? employee.id;
+          return (
+          <span key={rowKey} className={style.chip}>
             {employee.local_full_name}
+            {employee.unit ? ` (${employee.unit})` : ''}
             <button
               type="button"
               className={style.chipRemoveBtn}
-              onClick={() => onRemoveEmployee(employee.id)}
+              onClick={() => onRemoveEmployee(rowKey)}
             >
               <Icon id="close" className={style.chipRemoveIcon} />
             </button>
           </span>
-        ))}
+          );
+        })}
       </div>
 
       <div className={style.fieldsGrid}>

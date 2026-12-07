@@ -96,6 +96,9 @@ const isPayrollEntryLocked = employee => isEntryLocked(employee?.payroll_entry);
 const isBulkSelectable = employee =>
   !isPayrollEntryLocked(employee) && !hasMultipleRows(employee);
 
+// Рядок відомості = призначення (в одного керівника буває два призначення людини).
+const getRowKey = employee => employee?.assignment_id ?? employee?.id;
+
 const getSegments = employee =>
   [employee.payroll_entry, ...(employee.extra_payroll_entries || [])].filter(Boolean);
 
@@ -352,7 +355,7 @@ const PayrollStatementPage = () => {
     return saved ? JSON.parse(saved) : DEFAULT_HIDDEN_COLUMN_KEYS;
   });
   const [isColumnsModalOpen, setColumnsModalOpen] = useState(false);
-  const [editingCell, setEditingCell] = useState(null); // { employeeId, field, periodKey, splitNo } | null
+  const [editingCell, setEditingCell] = useState(null); // { rowKey, employeeId, assignmentId, field, periodKey, splitNo } | null
   const [editingValue, setEditingValue] = useState('');
   const [savingCell, setSavingCell] = useState(false);
   const editingCellRef = useRef(null);
@@ -456,12 +459,12 @@ const PayrollStatementPage = () => {
   }, [editingCell]);
 
   // Бекенд після кожної зміни віддає весь місяць (month_entries) — замінюємо всі відрізки разом.
-  const applyMonthEntries = (employeeId, result) => {
+  const applyMonthEntries = (rowKey, result) => {
     const monthEntries = result?.month_entries;
     if (!monthEntries) return;
     setEmployees(prev =>
       prev.map(item => {
-        if (item.id !== employeeId) return item;
+        if (getRowKey(item) !== rowKey) return item;
         const next = {
           ...item,
           payroll_entry: monthEntries.payroll_entry,
@@ -490,7 +493,9 @@ const PayrollStatementPage = () => {
       return;
     }
     setEditingCell({
+      rowKey: getRowKey(employee),
       employeeId: employee.id,
+      assignmentId: employee.assignment_id,
       periodKey: getPeriodKey(entryData),
       splitNo: getSplitNo(entryData),
       field,
@@ -499,7 +504,7 @@ const PayrollStatementPage = () => {
   };
 
   const isEditingSlot = (employee, entryData, field) =>
-    editingCell?.employeeId === employee.id &&
+    editingCell?.rowKey === getRowKey(employee) &&
     editingCell?.periodKey === getPeriodKey(entryData) &&
     editingCell?.splitNo === getSplitNo(entryData) &&
     editingCell?.field === field;
@@ -510,21 +515,23 @@ const PayrollStatementPage = () => {
   // перевіряє й відхилить будь-який інший перехід). Кожен відрізок має власний
   // статус, спільний для всіх його рядків юнітів.
   const handleChangeEntryStatus = async (employee, periodKey, newStatus) => {
-    const statusKey = `${employee.id}:${periodKey ?? 'primary'}`;
+    const rowKey = getRowKey(employee);
+    const statusKey = `${rowKey}:${periodKey ?? 'primary'}`;
     setStatusUpdatingId(statusKey);
     try {
       const result = await updateEmployeePayrollEntryStatus(employee.id, {
         month: monthParam,
+        assignment_id: employee.assignment_id,
         status: newStatus,
         period_key: periodKey,
       });
-      applyMonthEntries(employee.id, result);
+      applyMonthEntries(rowKey, result);
       if (newStatus !== PAYROLL_ENTRY_STATUS.DRAFT) {
         if (periodKey === null) {
           setSelectedEmployeeIds(prev => {
-            if (!prev.has(employee.id)) return prev;
+            if (!prev.has(rowKey)) return prev;
             const next = new Set(prev);
-            next.delete(employee.id);
+            next.delete(rowKey);
             return next;
           });
         }
@@ -548,21 +555,22 @@ const PayrollStatementPage = () => {
     setEditingValue('');
   };
 
-  const countSplitRows = (employeeId, periodKey) => {
-    const employee = employees.find(item => item.id === employeeId);
+  const countSplitRows = (rowKey, periodKey) => {
+    const employee = employees.find(item => getRowKey(item) === rowKey);
     return (findSegment(employee || {}, periodKey)?.split_rows || []).length;
   };
 
   const handleSaveEdit = async () => {
     if (!editingCell) return;
     setSavingCell(true);
-    const { employeeId, periodKey, splitNo, field } = editingCell;
-    const splitRowsBefore = countSplitRows(employeeId, periodKey);
+    const { rowKey, employeeId, assignmentId, periodKey, splitNo, field } = editingCell;
+    const splitRowsBefore = countSplitRows(rowKey, periodKey);
     try {
       // Ручні статті витрат (calc_type="manual") — окремий ендпоінт, окремо для кожного рядка.
       const result = field.startsWith(EXPENSE_ITEM_KEY_PREFIX)
         ? await updateEmployeePayrollExpenseValue(employeeId, {
             month: monthParam,
+            assignment_id: assignmentId,
             expense_item_id: Number(field.slice(EXPENSE_ITEM_KEY_PREFIX.length)),
             value: editingValue,
             period_key: periodKey,
@@ -570,12 +578,13 @@ const PayrollStatementPage = () => {
           })
         : await updateEmployeePayrollEntry(employeeId, {
             month: monthParam,
+            assignment_id: assignmentId,
             field,
             value: editingValue,
             period_key: periodKey,
             split_no: splitNo,
           });
-      applyMonthEntries(employeeId, result);
+      applyMonthEntries(rowKey, result);
       setEditingCell(null);
       setEditingValue('');
       const splitRowsAfter = (result?.payroll_entry?.split_rows || []).length;
@@ -594,17 +603,18 @@ const PayrollStatementPage = () => {
       Notify.warning(UNSAVED_EDIT_WARNING);
       return;
     }
-    const savingKey = `${employee.id}:${getSlotKey(entryData)}`;
+    const savingKey = `${getRowKey(employee)}:${getSlotKey(entryData)}`;
     setSplitSavingKey(savingKey);
     try {
       const result = await updateEmployeePayrollEntry(employee.id, {
         month: monthParam,
+        assignment_id: employee.assignment_id,
         field: 'unit_id',
         value: unitId,
         period_key: getPeriodKey(entryData),
         split_no: getSplitNo(entryData),
       });
-      applyMonthEntries(employee.id, result);
+      applyMonthEntries(getRowKey(employee), result);
     } catch (error) {
       Notify.failure(getPayrollErrorMessage(error, 'Не вдалося зберегти юніт.'));
     } finally {
@@ -615,15 +625,16 @@ const PayrollStatementPage = () => {
   const handleConfirmSplitDelete = async () => {
     if (!pendingSplitDelete) return;
     const { employee, entryData } = pendingSplitDelete;
-    const savingKey = `${employee.id}:${getSlotKey(entryData)}`;
+    const savingKey = `${getRowKey(employee)}:${getSlotKey(entryData)}`;
     setSplitSavingKey(savingKey);
     try {
       const result = await deleteEmployeePayrollSplit(employee.id, {
         month: monthParam,
+        assignment_id: employee.assignment_id,
         period_key: getPeriodKey(entryData),
         split_no: getSplitNo(entryData),
       });
-      applyMonthEntries(employee.id, result);
+      applyMonthEntries(getRowKey(employee), result);
       setPendingSplitDelete(null);
       const total = result?.payroll_entry?.distribution_total;
       if (total != null && Math.abs(total - 100) > 1e-6) {
@@ -796,18 +807,18 @@ const PayrollStatementPage = () => {
 
   const isAllSelected =
     selectableEmployees.length > 0 &&
-    selectableEmployees.every(employee => selectedEmployeeIds.has(employee.id));
+    selectableEmployees.every(employee => selectedEmployeeIds.has(getRowKey(employee)));
   const isSomeSelected =
     !isAllSelected &&
-    selectableEmployees.some(employee => selectedEmployeeIds.has(employee.id));
+    selectableEmployees.some(employee => selectedEmployeeIds.has(getRowKey(employee)));
 
   const toggleAllSelected = () => {
     setSelectedEmployeeIds(prev => {
       const next = new Set(prev);
       if (isAllSelected) {
-        selectableEmployees.forEach(employee => next.delete(employee.id));
+        selectableEmployees.forEach(employee => next.delete(getRowKey(employee)));
       } else {
-        selectableEmployees.forEach(employee => next.add(employee.id));
+        selectableEmployees.forEach(employee => next.add(getRowKey(employee)));
       }
       return next;
     });
@@ -818,7 +829,7 @@ const PayrollStatementPage = () => {
   };
 
   const selectedEmployeesList = useMemo(
-    () => employees.filter(employee => selectedEmployeeIds.has(employee.id)),
+    () => employees.filter(employee => selectedEmployeeIds.has(getRowKey(employee))),
     [employees, selectedEmployeeIds]
   );
 
@@ -865,11 +876,12 @@ const PayrollStatementPage = () => {
         for (const field of fieldsToSave) {
           latestResult = await updateEmployeePayrollEntry(employee.id, {
             month: monthParam,
+            assignment_id: employee.assignment_id,
             field,
             value: fieldValues[field],
           });
         }
-        applyMonthEntries(employee.id, latestResult);
+        applyMonthEntries(getRowKey(employee), latestResult);
       }
       Notify.success('Значення збережено.');
       setBulkEditModalOpen(false);
@@ -889,7 +901,7 @@ const PayrollStatementPage = () => {
     if (slots.length <= 1) {
       return renderSlot(slots[0], false, 0);
     }
-    const isExpanded = !collapsedRowIds.has(employee.id);
+    const isExpanded = !collapsedRowIds.has(getRowKey(employee));
     return (
       <div className={style.multiValueCell}>
         {slots.map((entryData, index) => {
@@ -988,9 +1000,9 @@ const PayrollStatementPage = () => {
         cell: ({ row }) => {
           const checkbox = (
             <Checkbox
-              checked={selectedEmployeeIds.has(row.original.id)}
+              checked={selectedEmployeeIds.has(getRowKey(row.original))}
               disabled={!isBulkSelectable(row.original)}
-              onChange={() => toggleEmployeeSelection(row.original.id)}
+              onChange={() => toggleEmployeeSelection(getRowKey(row.original))}
               onClick={e => e.stopPropagation()}
             />
           );
@@ -1034,7 +1046,7 @@ const PayrollStatementPage = () => {
           const value = employee[key];
 
           if (key === 'local_full_name') {
-            const isExpanded = !collapsedRowIds.has(employee.id);
+            const isExpanded = !collapsedRowIds.has(getRowKey(employee));
             const extraCount = getEntrySlots(employee).length - 1;
             return (
               <div className={style.nameCellContainer}>
@@ -1051,7 +1063,7 @@ const PayrollStatementPage = () => {
                       className={style.rowExpandToggle}
                       onClick={event => {
                         event.stopPropagation();
-                        toggleRowExpand(employee.id);
+                        toggleRowExpand(getRowKey(employee));
                       }}
                     >
                       <Icon
@@ -1077,7 +1089,7 @@ const PayrollStatementPage = () => {
                   <span className={style.accruedMissingBadge}>Юніт не обрано</span>
                 );
               }
-              const isSaving = splitSavingKey === `${employee.id}:${getSlotKey(entryData)}`;
+              const isSaving = splitSavingKey === `${getRowKey(employee)}:${getSlotKey(entryData)}`;
               return (
                 <select
                   className={`${style.unitSelect} ${entryData.unit_id ? '' : style.unitSelectEmpty}`}
@@ -1450,14 +1462,14 @@ const PayrollStatementPage = () => {
               const periodKey = getPeriodKey(entryData);
               const statusValue = getEntryStatus(entryData);
               const isUpdating =
-                statusUpdatingId === `${employee.id}:${periodKey ?? 'primary'}`;
+                statusUpdatingId === `${getRowKey(employee)}:${periodKey ?? 'primary'}`;
 
               // Рядок юніта: лише видалення в чернетці, статусом керує основний рядок.
               if (isSplitRow(entryData)) {
                 if (statusValue !== PAYROLL_ENTRY_STATUS.DRAFT) {
                   return <span className={style.splitRowPlaceholder} />;
                 }
-                const isSaving = splitSavingKey === `${employee.id}:${getSlotKey(entryData)}`;
+                const isSaving = splitSavingKey === `${getRowKey(employee)}:${getSlotKey(entryData)}`;
                 return (
                   <div className={style.actionContainer}>
                     <Tooltip title="Видалити рядок юніта">
