@@ -3,6 +3,7 @@ import {
   canAccessGoogleSheetsAnalytics,
   canAccessPayrollReview,
   canAccessPayrollStatement,
+  isAllRequestsViewer,
 } from './featureAccess';
 
 export const getNavSideBar = (userId, isPayrollManager, hasFinanceStaffAccess) => {
@@ -36,6 +37,16 @@ export const getNavSideBar = (userId, isPayrollManager, hasFinanceStaffAccess) =
     link: `/employees`,
     icon: 'users',
   };
+  const allRequestsViewerPages = isAllRequestsViewer({ userId })
+    ? [
+        {
+          page: 'Всі заявки',
+          pageKey: 'nav.allRequests',
+          link: `/requests`,
+          icon: 'files',
+        },
+      ]
+    : [];
   const payrollReviewPage = {
     page: 'Перевірка відомостей',
     pageKey: 'nav.payrollReview',
@@ -153,6 +164,7 @@ export const getNavSideBar = (userId, isPayrollManager, hasFinanceStaffAccess) =
           link: `/users`,
           icon: 'users',
         },
+        ...allRequestsViewerPages,
         {
           page: 'Мої заявки',
           pageKey: 'nav.myRequests',
@@ -201,6 +213,7 @@ export const getNavSideBar = (userId, isPayrollManager, hasFinanceStaffAccess) =
     {
       roles: [UserRole.APPLICANT],
       pages: [
+        ...allRequestsViewerPages,
         {
           page: 'Мої заявки',
           pageKey: 'nav.myRequests',

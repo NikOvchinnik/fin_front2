@@ -6,6 +6,7 @@ import {
   canAccessGoogleSheetsAnalytics,
   canAccessPayrollStatement,
   canAccessPayrollReview,
+  isAllRequestsViewer,
 } from './helpers/featureAccess';
 import routesConfig from './helpers/routerPath';
 import {
@@ -54,6 +55,10 @@ const App = () => {
       !canAccessPayrollReview({ hasFinanceStaffAccess })
     ) {
       return false;
+    }
+
+    if (route.path === 'requests' && isAllRequestsViewer({ userId })) {
+      return true;
     }
 
     return route.roles.includes(userRole);
