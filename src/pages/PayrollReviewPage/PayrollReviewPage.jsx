@@ -23,6 +23,7 @@ import {
   updatePayrollMonthSettings,
 } from '../../helpers/axios/employees';
 import { FILTER_ALL } from '../../helpers/status';
+import { getWorkedDaysWarning } from '../../helpers/payrollDays';
 import {
   buildEmployeeFieldOptions,
   clampToRange,
@@ -1326,6 +1327,7 @@ const PayrollReviewPage = () => {
                   ? {
                       min: 0,
                       max:
+                        entryData?.max_worked_days ??
                         employee.payroll_entry?.month_working_days ??
                         DEFAULT_MONTH_WORKING_DAYS,
                     }
@@ -1346,11 +1348,19 @@ const PayrollReviewPage = () => {
                 key === 'distribution' && !isSplitRow(entryData) && segment
                   ? getSegmentSplitProblem({ ...segment, split_rows: [] })
                   : null;
+              const daysWarning = key === 'worked_days' ? getWorkedDaysWarning(entryData) : null;
 
               return (
                 <div className={style.viewCellContainer}>
                   <span>
                     {displayValue}
+                    {daysWarning && (
+                      <Tooltip title={daysWarning}>
+                        <span className={`${style.accruedMissingBadge} ${style.distributionTotalBadge}`}>
+                          !
+                        </span>
+                      </Tooltip>
+                    )}
                     {totalWarning && (
                       <Tooltip title={totalWarning}>
                         <span className={`${style.accruedMissingBadge} ${style.distributionTotalBadge}`}>

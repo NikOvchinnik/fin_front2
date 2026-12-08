@@ -21,6 +21,7 @@ import {
   updateEmployeePayrollExpenseValue,
 } from '../../helpers/axios/employees';
 import { FILTER_ALL } from '../../helpers/status';
+import { getWorkedDaysWarning } from '../../helpers/payrollDays';
 import {
   buildEmployeeFieldOptions,
   clampToRange,
@@ -871,25 +872,35 @@ const PayrollStatementPage = () => {
 
     setBulkSaving(true);
     try {
+      // Помилка в одного (напр. дні більші за період звільненого) не зупиняє решту.
+      const failed = [];
       for (const employee of selectedEmployeesList) {
         let latestResult;
-        for (const field of fieldsToSave) {
-          latestResult = await updateEmployeePayrollEntry(employee.id, {
-            month: monthParam,
-            assignment_id: employee.assignment_id,
-            field,
-            value: fieldValues[field],
-          });
+        try {
+          for (const field of fieldsToSave) {
+            latestResult = await updateEmployeePayrollEntry(employee.id, {
+              month: monthParam,
+              assignment_id: employee.assignment_id,
+              field,
+              value: fieldValues[field],
+            });
+          }
+        } catch (error) {
+          failed.push(
+            `${employee.local_full_name || employee.full_name || employee.id}: ${getPayrollErrorMessage(error, 'не вдалося зберегти')}`
+          );
         }
-        applyMonthEntries(getRowKey(employee), latestResult);
+        if (latestResult) applyMonthEntries(getRowKey(employee), latestResult);
       }
-      Notify.success('Значення збережено.');
-      setBulkEditModalOpen(false);
-      setSelectedEmployeeIds(new Set());
-    } catch {
-      Notify.failure(
-        'Не вдалося зберегти значення для всіх обраних співробітників.'
-      );
+      if (failed.length === 0) {
+        Notify.success('Значення збережено.');
+        setBulkEditModalOpen(false);
+        setSelectedEmployeeIds(new Set());
+      } else {
+        Notify.failure(`Не збережено для ${failed.length}:\n${failed.join('\n')}`, {
+          timeout: 10000,
+        });
+      }
     } finally {
       setBulkSaving(false);
     }
@@ -1391,6 +1402,7 @@ const PayrollStatementPage = () => {
                   ? {
                       min: 0,
                       max:
+                        entryData?.max_worked_days ??
                         employee.payroll_entry?.month_working_days ??
                         DEFAULT_MONTH_WORKING_DAYS,
                     }
@@ -1411,11 +1423,19 @@ const PayrollStatementPage = () => {
                 key === 'distribution' && !isSplitRow(entryData) && segment
                   ? getSegmentSplitProblem({ ...segment, split_rows: [] })
                   : null;
+              const daysWarning = key === 'worked_days' ? getWorkedDaysWarning(entryData) : null;
 
               return (
                 <div className={style.viewCellContainer}>
                   <span>
                     {displayValue}
+                    {daysWarning && (
+                      <Tooltip title={daysWarning}>
+                        <span className={`${style.accruedMissingBadge} ${style.distributionTotalBadge}`}>
+                          !
+                        </span>
+                      </Tooltip>
+                    )}
                     {totalWarning && (
                       <Tooltip title={`${totalWarning}. Розподіліть залишок вручну.`}>
                         <span className={`${style.accruedMissingBadge} ${style.distributionTotalBadge}`}>

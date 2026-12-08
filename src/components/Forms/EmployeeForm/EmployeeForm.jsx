@@ -185,6 +185,8 @@ const EmployeeForm = ({
   const [duplicateEmployee, setDuplicateEmployee] = useState(null);
   const [addingToExisting, setAddingToExisting] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Дати призначення зачіпають уже оброблений місяць — текст попередження.
+  const [retroactiveWarning, setRetroactiveWarning] = useState(null);
 
   useEffect(() => {
     const fetchDictionaries = async () => {
@@ -280,9 +282,10 @@ const EmployeeForm = ({
     return errors;
   };
 
-  const handleSubmit = async event => {
-    event.preventDefault();
+  const handleSubmit = async (event, { confirmRetroactive = false } = {}) => {
+    event?.preventDefault();
     setSubmitErrors([]);
+    setRetroactiveWarning(null);
 
     const validationErrors = validate();
     if (validationErrors.length > 0) {
@@ -307,10 +310,18 @@ const EmployeeForm = ({
     try {
       if (mode === 'edit') {
         await patchEmployee(employeeId, buildEmployeePayload(personValues));
-        for (const block of assignmentBlocks) {
+        // Спершу наявні — попередження про оброблений місяць приходить до створення нових (без дублів при повторі).
+        const orderedBlocks = [
+          ...assignmentBlocks.filter(block => block.id),
+          ...assignmentBlocks.filter(block => !block.id),
+        ];
+        for (const block of orderedBlocks) {
           const payload = buildAssignmentPayload(block);
           if (isManagerChanged(block)) {
             payload.manager_effective_month = dayjs(block.manager_effective_month).format('MM.YYYY');
+          }
+          if (confirmRetroactive) {
+            payload.confirm_retroactive = true;
           }
           if (block.id) {
             await patchEmployeeAssignment(employeeId, block.id, payload);
@@ -344,6 +355,13 @@ const EmployeeForm = ({
       await onRefresh();
       closeModal();
     } catch (error) {
+      if (
+        !confirmRetroactive &&
+        error?.response?.data?.code === 'ASSIGNMENT_DATES_AFFECT_PROCESSED_MONTH'
+      ) {
+        setRetroactiveWarning(error.response.data.message);
+        return;
+      }
       if (error?.response?.status === 409 && !addingToExisting && mode !== 'edit') {
         const duplicate = error.response.data?.duplicate;
         if (duplicate?.type === 'full_duplicate' && duplicate.employee) {
@@ -543,6 +561,30 @@ const EmployeeForm = ({
           >
             + Додати ще одне призначення
           </button>
+        )}
+
+        {retroactiveWarning && (
+          <div className={style.warningBlock} role="alert">
+            <p className={style.errorTitle}>Місяць уже оброблено</p>
+            <p>{retroactiveWarning}</p>
+            <div className={style.warningActions}>
+              <button
+                type="button"
+                className={style.addAssignmentBtn}
+                onClick={() => setRetroactiveWarning(null)}
+              >
+                Скасувати
+              </button>
+              <button
+                type="button"
+                className={style.submitBtn}
+                disabled={saving}
+                onClick={() => handleSubmit(null, { confirmRetroactive: true })}
+              >
+                Все одно зберегти
+              </button>
+            </div>
+          </div>
         )}
 
         <div className={`${style.actions} ${style.stickyActions}`}>
