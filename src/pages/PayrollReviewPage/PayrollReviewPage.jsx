@@ -23,6 +23,13 @@ import {
   updatePayrollMonthSettings,
 } from '../../helpers/axios/employees';
 import { FILTER_ALL } from '../../helpers/status';
+import { getWorkedDaysWarning } from '../../helpers/payrollDays';
+import {
+  EXPENSE_ITEMS_UAH_HINT,
+  MANUAL_EXPENSE_UAH_HINT,
+  describeUahRate,
+  getExpenseCurrency,
+} from '../../helpers/payrollCurrency';
 import {
   buildEmployeeFieldOptions,
   clampToRange,
@@ -911,6 +918,7 @@ const PayrollReviewPage = () => {
         value={editingValue}
         autoFocus
         disabled={savingCell}
+        placeholder={editLimits?.placeholder}
         min={editLimits?.min}
         max={editLimits?.max}
         onChange={e =>
@@ -986,7 +994,25 @@ const PayrollReviewPage = () => {
               </span>
             </Tooltip>
           ) : key.startsWith(EXPENSE_ITEM_KEY_PREFIX) ? (
-            expenseItemByKey[key]?.name
+            <Tooltip
+              title={
+                expenseItemByKey[key]?.calc_type === 'manual'
+                  ? `${MANUAL_EXPENSE_UAH_HINT} ${EXPENSE_ITEMS_UAH_HINT}`
+                  : EXPENSE_ITEMS_UAH_HINT
+              }
+            >
+              <span className={style.headerWithHint}>
+                {expenseItemByKey[key]?.name}
+                <Icon id="info" className={style.headerHintIcon} />
+              </span>
+            </Tooltip>
+          ) : key === 'total_payout' ? (
+            <Tooltip title={EXPENSE_ITEMS_UAH_HINT}>
+              <span className={style.headerWithHint}>
+                {PAYROLL_FIELD_LABELS[key]}
+                <Icon id="info" className={style.headerHintIcon} />
+              </span>
+            </Tooltip>
           ) : (
             employeeFieldByKey[key]?.label || PAYROLL_FIELD_LABELS[key] || key
           ),
@@ -1208,7 +1234,10 @@ const PayrollReviewPage = () => {
                     </Tooltip>
                   );
                 }
-                return formatRate(Math.round(totalPayout * 100) / 100, entryData.currency);
+                return formatRate(
+                  Math.round(totalPayout * 100) / 100,
+                  getExpenseCurrency(entryData, entryData.currency)
+                );
               },
               combined => {
                 if (combined.total_payout == null) {
@@ -1220,7 +1249,12 @@ const PayrollReviewPage = () => {
                 }
                 return (
                   <Tooltip title="Сума по всіх ставках місяця">
-                    <span>{formatRate(Math.round(combined.total_payout * 100) / 100, employee.currency)}</span>
+                    <span>
+                      {formatRate(
+                        Math.round(combined.total_payout * 100) / 100,
+                        getExpenseCurrency(employee.payroll_entry, employee.currency)
+                      )}
+                    </span>
                   </Tooltip>
                 );
               }
@@ -1247,10 +1281,16 @@ const PayrollReviewPage = () => {
                 }
                 return (
                   <Tooltip
-                    title={describeFormulaForEmployee(expenseItem.formula, employee.tax_formula)}
+                    title={`(${describeFormulaForEmployee(
+                      expenseItem.formula,
+                      employee.tax_formula
+                    )})${describeUahRate(entryData)}`}
                   >
                     <span>
-                      {formatRate(Math.round(computedValue * 100) / 100, entryData.currency)}
+                      {formatRate(
+                        Math.round(computedValue * 100) / 100,
+                        getExpenseCurrency(entryData, entryData.currency)
+                      )}
                     </span>
                   </Tooltip>
                 );
@@ -1266,12 +1306,17 @@ const PayrollReviewPage = () => {
                 }
                 return (
                   <Tooltip
-                    title={`Сума по всіх ставках місяця. ${describeFormulaForEmployee(
+                    title={`Сума по всіх ставках місяця. (${describeFormulaForEmployee(
                       expenseItem.formula,
                       employee.tax_formula
-                    )}`}
+                    )})${describeUahRate(employee.payroll_entry)}`}
                   >
-                    <span>{formatRate(Math.round(computedValue * 100) / 100, employee.currency)}</span>
+                    <span>
+                      {formatRate(
+                        Math.round(computedValue * 100) / 100,
+                        getExpenseCurrency(employee.payroll_entry, employee.currency)
+                      )}
+                    </span>
                   </Tooltip>
                 );
               }
@@ -1283,12 +1328,17 @@ const PayrollReviewPage = () => {
               const unlockKey = getPeriodUnlockKey(employee, getPeriodKey(entryData));
               const savedValue = entryData?.expense_items?.[expenseItemKeyId];
               if (isEditingSlot(employee, entryData, key)) {
-                return renderEditCell({});
+                return renderEditCell({ placeholder: 'сума в грн' });
               }
-              const displayValue = savedValue === null || savedValue === undefined ? '-' : savedValue;
+              const displayValue =
+                savedValue === null || savedValue === undefined
+                  ? '-'
+                  : formatRate(savedValue, getExpenseCurrency(entryData, 'UAH'));
               return (
                 <div className={style.viewCellContainer}>
-                  <span>{displayValue}</span>
+                  <Tooltip title={MANUAL_EXPENSE_UAH_HINT}>
+                    <span>{displayValue}</span>
+                  </Tooltip>
                   {unlockedEmployeeIds.has(unlockKey) && (
                     <button
                       type="button"
@@ -1326,6 +1376,7 @@ const PayrollReviewPage = () => {
                   ? {
                       min: 0,
                       max:
+                        entryData?.max_worked_days ??
                         employee.payroll_entry?.month_working_days ??
                         DEFAULT_MONTH_WORKING_DAYS,
                     }
@@ -1346,11 +1397,19 @@ const PayrollReviewPage = () => {
                 key === 'distribution' && !isSplitRow(entryData) && segment
                   ? getSegmentSplitProblem({ ...segment, split_rows: [] })
                   : null;
+              const daysWarning = key === 'worked_days' ? getWorkedDaysWarning(entryData) : null;
 
               return (
                 <div className={style.viewCellContainer}>
                   <span>
                     {displayValue}
+                    {daysWarning && (
+                      <Tooltip title={daysWarning}>
+                        <span className={`${style.accruedMissingBadge} ${style.distributionTotalBadge}`}>
+                          !
+                        </span>
+                      </Tooltip>
+                    )}
                     {totalWarning && (
                       <Tooltip title={totalWarning}>
                         <span className={`${style.accruedMissingBadge} ${style.distributionTotalBadge}`}>
