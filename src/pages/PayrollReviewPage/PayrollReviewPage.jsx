@@ -274,27 +274,16 @@ const getSegmentSplitProblem = segment => {
 
 const formatEffectiveDate = isoDate => (isoDate ? dayjs(isoDate).format('DD.MM.YYYY') : null);
 
-// Ключ для unlockedEmployeeIds/statusUpdatingId/editingCell по КОНКРЕТНОМУ
-// відрізку ставки місяця — навмисно на основі employeeId+managerId (стабільні
-// незалежно від того, чи вже існує payroll_entry в базі), а не rowKey
-// (той міняється з "draft-…" на "entry-…" після першого збереження
-// ПЕРВИННОГО відрізка — прив'язка до нього ускладнила б облік 2-го відрізка
-// без жодної користі).
-const getPeriodUnlockKey = (employee, periodKey) =>
-  `${employee.id}:${employee.payroll_entry?.manager_id}:${periodKey ?? 'primary'}`;
-
-// Один співробітник може мати кілька керівників одночасно — кожен зі своїм
-// ОКРЕМИМ payroll_entry (див. коментар у моделі EmployeePayrollEntry на
-// бекенді), тому на цій сторінці той самий employee.id може повторюватись у
-// кількох рядках. Всюди, де потрібен унікальний ключ рядка (вибір
-// чекбоксом, розблокування, редагування комірки) — беремо id самого запису
-// (payroll_entry.id). Якщо запису ще нема (справжня "Чернетка", керівник
-// іще нічого не зберігав) — payroll_entry.id теж null, тому падаємо на
-// пару employee+manager, яка й тоді лишається унікальною для рядка.
+// Рядок = призначення: в однієї людини кілька призначень, навіть в одного
+// керівника. Ключ стабільний — не залежить від того, чи є запис у базі.
 const getRowKey = employee =>
-  employee?.payroll_entry?.id != null
-    ? `entry-${employee.payroll_entry.id}`
+  employee?.assignment_id != null
+    ? `assignment-${employee.assignment_id}`
     : `draft-${employee?.id}-${employee?.payroll_entry?.manager_id}`;
+
+// Ключ для unlockedEmployeeIds/statusUpdatingId/editingCell по відрізку місяця.
+const getPeriodUnlockKey = (employee, periodKey) =>
+  `${getRowKey(employee)}:${periodKey ?? 'primary'}`;
 
 // Id збережених рядків (для експорту).
 const getSavedEntryIds = employee =>
@@ -654,6 +643,7 @@ const PayrollReviewPage = () => {
     setEditingCell({
       rowKey: getRowKey(employee),
       employeeId: employee.id,
+      assignmentId: employee.assignment_id,
       managerId: employee.payroll_entry?.manager_id,
       periodKey,
       splitNo: getSplitNo(entryData),
@@ -703,6 +693,7 @@ const PayrollReviewPage = () => {
       const result = editingCell.field.startsWith(EXPENSE_ITEM_KEY_PREFIX)
         ? await updateEmployeePayrollExpenseValue(editingCell.employeeId, {
             month: monthParam,
+            assignment_id: editingCell.assignmentId,
             manager_id: editingCell.managerId,
             expense_item_id: Number(
               editingCell.field.slice(EXPENSE_ITEM_KEY_PREFIX.length)
@@ -713,6 +704,7 @@ const PayrollReviewPage = () => {
           })
         : await updateEmployeePayrollEntry(editingCell.employeeId, {
             month: monthParam,
+            assignment_id: editingCell.assignmentId,
             manager_id: editingCell.managerId,
             field: editingCell.field,
             value: editingValue,
@@ -739,6 +731,7 @@ const PayrollReviewPage = () => {
     try {
       const result = await updateEmployeePayrollEntry(employee.id, {
         month: monthParam,
+        assignment_id: employee.assignment_id,
         manager_id: employee.payroll_entry?.manager_id,
         field: 'unit_id',
         value: unitId,
@@ -760,6 +753,7 @@ const PayrollReviewPage = () => {
     try {
       const result = await updateEmployeePayrollEntryStatus(employee.id, {
         month: monthParam,
+        assignment_id: employee.assignment_id,
         manager_id: employee.payroll_entry?.manager_id,
         status: newStatus,
         period_key: periodKey,
