@@ -33,7 +33,8 @@ import {
 import DateNavigator from '../../components/DateNavigator/DateNavigator';
 import Form from '../../components/Form/Form';
 import { getUnits } from '../../helpers/axios/units';
-import { selectUserRole } from '../../redux/auth/selectors';
+import { selectUserId, selectUserRole } from '../../redux/auth/selectors';
+import { isAllRequestsViewer } from '../../helpers/featureAccess';
 import { useSelector } from 'react-redux';
 import ModalColumnsForm from '../../components/Forms/ModalColumnsForm/ModalColumnsForm';
 import ApproveRequestForm from '../../components/Forms/ApproveRequestForm/ApproveRequestForm';
@@ -97,6 +98,8 @@ const RequestsPage = () => {
   const [activeStatus, setActiveStatus] = useState(FILTER_ALL);
   const [showAllFilters, setShowAllFilters] = useState(false);
   const userRole = useSelector(selectUserRole);
+  const userId = useSelector(selectUserId);
+  const isReadOnlyViewer = isAllRequestsViewer({ userId });
   const [visibleColumns, setVisibleColumns] = useState(() => {
     const saved = localStorage.getItem('visibleColumns');
     if (!saved) return 'All';
@@ -108,6 +111,7 @@ const RequestsPage = () => {
     isExecutiveUser &&
     activeStatus === FinancialStatusFilter.PENDING_EXECUTIVE_APPROVAL;
   const canBulkEditRequests =
+    !isReadOnlyViewer &&
     !isExecutiveApprovalMode &&
     [UserRole.FINANCE, UserRole.ACCOUNTANT].includes(userRole);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
@@ -139,6 +143,7 @@ const RequestsPage = () => {
   );
 
   const canSendFilesForStatus = (statusId, request) =>
+    !isReadOnlyViewer &&
     !isDeletedRecord(request) &&
     (statusId === FinancialRequestStatus.FINANCE_PAID_AWAITING_DOCUMENTS ||
       statusId === FinancialRequestStatus.ACCOUNTANT_PAID_AWAITING_DOCUMENTS);
@@ -729,7 +734,8 @@ const RequestsPage = () => {
       status_plain: request.status?.name || '',
       action: (
         <div className={style.actionContainer}>
-          {!isDeletedRecord(request) &&
+          {!isReadOnlyViewer &&
+            !isDeletedRecord(request) &&
             (userRole === UserRole.FINANCE ||
               userRole === UserRole.ACCOUNTANT ||
               isExecutiveApprovalMode) && (
@@ -792,6 +798,7 @@ const RequestsPage = () => {
     selectedExpenseCategorie,
     userRole,
     isExecutiveApprovalMode,
+    isReadOnlyViewer,
     canEditRequestStatus,
     t,
   ]);
