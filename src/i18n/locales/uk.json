@@ -80,6 +80,7 @@
     "financeComment": "Коментар фінансів",
     "accountingComment": "Коментар бухгалтерії",
     "ceoComment": "Коментар CEO/COO/CFO",
+    "paymentDate": "Дата оплати",
     "paymentDateRestricted": "Дата оплати (тільки вт. або чт.)",
     "plannedPeriod": "Плановий період"
   },

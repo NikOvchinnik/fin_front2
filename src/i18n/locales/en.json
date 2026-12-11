@@ -80,6 +80,7 @@
     "financeComment": "Finance comment",
     "accountingComment": "Accounting comment",
     "ceoComment": "CEO/COO/CFO comment",
+    "paymentDate": "Payment date",
     "paymentDateRestricted": "Payment date (Tue. or Thu. only)",
     "plannedPeriod": "Planned period"
   },
