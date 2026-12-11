@@ -16,7 +16,10 @@ import { isFinanceRole } from '../../../helpers/roles';
 import { periodOptions } from '../../../helpers/paymentPeriods';
 import { translateOptions } from '../../../helpers/i18nOptions';
 import { generateDefaultPeriods } from '../../../helpers/periods';
-import { getValidPaymentDatesOfMonth } from '../../../helpers/paymentDateOptions';
+import {
+  getDefaultPaymentDate,
+  getValidPaymentDatesOfMonth,
+} from '../../../helpers/paymentDateOptions';
 import {
   distributeEvenly,
   generateMonthRange,
@@ -38,6 +41,7 @@ const BulkPaymentForm = ({ closeModal, onRefresh }) => {
   const userName = useSelector(selectUserName);
   const userRole = useSelector(selectUserRole);
   const canViewSubdivision = isFinanceRole(userRole);
+  const canPickAnyPaymentDate = isFinanceRole(userRole);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -75,10 +79,12 @@ const BulkPaymentForm = ({ closeModal, onRefresh }) => {
   const datesByMonth = useMemo(() => {
     const map = {};
     months.forEach(period => {
-      map[period] = getValidPaymentDatesOfMonth(period);
+      map[period] = getValidPaymentDatesOfMonth(period, {
+        allowAnyDate: canPickAnyPaymentDate,
+      });
     });
     return map;
-  }, [months]);
+  }, [months, canPickAnyPaymentDate]);
 
   const redistribute = (total = totalAmount) => {
     const amountValues = distributeEvenly(Number(total) || 0, months.length);
@@ -87,7 +93,7 @@ const BulkPaymentForm = ({ closeModal, onRefresh }) => {
     months.forEach((period, index) => {
       next[period] = {
         amount: amountValues[index] ?? 0,
-        payment_date_await: datesByMonth[period]?.[0]?.value || '',
+        payment_date_await: getDefaultPaymentDate(datesByMonth[period] || []),
       };
     });
     setEntries(next);

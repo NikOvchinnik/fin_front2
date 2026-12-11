@@ -42,6 +42,7 @@ const EditRequestForm = ({ request, closeModal, onRefresh, formType }) => {
   const { t } = useTranslation();
   const userRole = useSelector(selectUserRole);
   const canViewSubdivision = isFinanceRole(userRole);
+  const canPickAnyPaymentDate = isFinanceRole(userRole);
   const [UnitOptions, setUnitOptions] = useState([]);
   const [paymentFormOptions, setPaymentFormOptions] = useState([]);
   const [subdivisionOptions, setSubdivisionOptions] = useState([]);
@@ -242,9 +243,11 @@ const EditRequestForm = ({ request, closeModal, onRefresh, formType }) => {
     {
       type: 'date',
       name: 'payment_date_await',
-      label: t('labels.paymentDateRestricted'),
+      label: canPickAnyPaymentDate
+        ? t('labels.paymentDate')
+        : t('labels.paymentDateRestricted'),
       validation:
-        formType === 'all'
+        formType === 'all' || canPickAnyPaymentDate
           ? { required: t('validation.required') }
           : {
               required: t('validation.required'),
@@ -267,7 +270,9 @@ const EditRequestForm = ({ request, closeModal, onRefresh, formType }) => {
                 return true;
               },
             },
-      min: dayjs().add(1, 'day').format('YYYY-MM-DD'),
+      min: canPickAnyPaymentDate
+        ? ''
+        : dayjs().add(1, 'day').format('YYYY-MM-DD'),
     },
     {
       type: 'autocomplete-select',

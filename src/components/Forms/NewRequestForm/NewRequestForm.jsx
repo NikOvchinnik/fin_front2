@@ -30,6 +30,7 @@ const NewRequestForm = ({ closeModal, onRefresh, formType }) => {
   const { t } = useTranslation();
   const userRole = useSelector(selectUserRole);
   const canViewSubdivision = isFinanceRole(userRole);
+  const canPickAnyPaymentDate = isFinanceRole(userRole);
   const [UnitOptions, setUnitOptions] = useState([]);
   const [paymentFormOptions, setPaymentFormOptions] = useState([]);
   const [subdivisionOptions, setSubdivisionOptions] = useState([]);
@@ -163,11 +164,14 @@ const NewRequestForm = ({ closeModal, onRefresh, formType }) => {
     {
       type: 'date',
       name: 'payment_date_await',
-      label: t('labels.paymentDateRestricted'),
+      label: canPickAnyPaymentDate
+        ? t('labels.paymentDate')
+        : t('labels.paymentDateRestricted'),
       validation: {
         required: t('validation.required'),
         validate: value => {
           if (!value) return t('validation.dateRequired');
+          if (canPickAnyPaymentDate) return true;
           // "YYYY-MM-DD" парситься new Date() як UTC-північ, а не локальна —
           // на позитивних часових поясах (Україна) це зсуває час на 2-3 год
           // вперед і ламає порівняння з "сьогодні". Будуємо дату вручну
@@ -184,7 +188,9 @@ const NewRequestForm = ({ closeModal, onRefresh, formType }) => {
           return true;
         },
       },
-      min: dayjs().add(1, 'day').format('YYYY-MM-DD'),
+      min: canPickAnyPaymentDate
+        ? ''
+        : dayjs().add(1, 'day').format('YYYY-MM-DD'),
     },
     {
       type: 'autocomplete-select',
