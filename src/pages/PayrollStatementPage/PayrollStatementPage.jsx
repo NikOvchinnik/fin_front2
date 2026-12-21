@@ -32,7 +32,7 @@ import {
   buildEmployeeFieldOptions,
   clampToRange,
   employeeFields,
-  formatRate,
+  formatWholeAmount,
 } from '../../helpers/employees';
 import style from './PayrollStatementPage.module.css';
 
@@ -1148,7 +1148,7 @@ const PayrollStatementPage = () => {
           if (key === 'rate') {
             return renderStackedSlots(employee, (entryData, isExtra) => (
               <>
-                {entryData?.rate ? formatRate(entryData.rate, entryData.currency) : '-'}
+                {entryData?.rate ? formatWholeAmount(entryData.rate, entryData.currency) : '-'}
                 {isExtra && entryData?.period_effective_date && (
                   <span className={style.periodLabel}>
                     {' '}
@@ -1180,10 +1180,7 @@ const PayrollStatementPage = () => {
                   </Tooltip>
                 );
               }
-              return formatRate(
-                Math.round(entryData.accrued * 100) / 100,
-                entryData.currency
-              );
+              return formatWholeAmount(entryData.accrued, entryData.currency);
             });
           }
 
@@ -1202,10 +1199,7 @@ const PayrollStatementPage = () => {
                   title={`${employee.tax_formula}. ${TAX_FORMULA_DESCRIPTIONS[employee.tax_formula]}`}
                 >
                   <span>
-                    {formatRate(
-                      Math.round(entryData.taxes * 100) / 100,
-                      entryData.currency
-                    )}
+                    {formatWholeAmount(entryData.taxes, entryData.currency)}
                   </span>
                 </Tooltip>
               );
@@ -1224,10 +1218,7 @@ const PayrollStatementPage = () => {
                     </Tooltip>
                   );
                 }
-                return formatRate(
-                  Math.round(entryData.total_accrued_currency * 100) / 100,
-                  entryData.currency
-                );
+                return formatWholeAmount(entryData.total_accrued_currency, entryData.currency);
               },
               combined => {
                 if (combined.total_accrued_currency == null) {
@@ -1245,7 +1236,7 @@ const PayrollStatementPage = () => {
                           <div>Немає даних для розрахунку по одній зі ставок:</div>
                           {missingByPeriod.map((item, index) => (
                             <div key={index}>
-                              {item.rate ? formatRate(item.rate, item.currency) : 'ставка не вказана'}:{' '}
+                              {item.rate ? formatWholeAmount(item.rate, item.currency) : 'ставка не вказана'}:{' '}
                               {item.missing.join(', ')}
                             </div>
                           ))}
@@ -1259,24 +1250,15 @@ const PayrollStatementPage = () => {
                 const breakdown = combined.total_accrued_currency_breakdown || [];
                 const tooltipText = `${breakdown
                   .map(item => {
-                    const amount = formatRate(
-                      Math.round((item.value ?? 0) * 100) / 100,
-                      item.currency || employee.currency
-                    );
+                    const amount = formatWholeAmount((item.value ?? 0), item.currency || employee.currency);
                     const unitName = item.unit || (hasUnitSplit(employee) ? employee.unit : null);
                     return unitName ? `${amount} (${unitName})` : amount;
                   })
-                  .join(' + ')} = ${formatRate(
-                  Math.round(combined.total_accrued_currency * 100) / 100,
-                  employee.currency
-                )}`;
+                  .join(' + ')} = ${formatWholeAmount(combined.total_accrued_currency, employee.currency)}`;
                 return (
                   <Tooltip title={tooltipText}>
                     <span>
-                      {formatRate(
-                        Math.round(combined.total_accrued_currency * 100) / 100,
-                        employee.currency
-                      )}
+                      {formatWholeAmount(combined.total_accrued_currency, employee.currency)}
                     </span>
                   </Tooltip>
                 );
@@ -1302,10 +1284,7 @@ const PayrollStatementPage = () => {
                     </Tooltip>
                   );
                 }
-                return formatRate(
-                  Math.round(totalPayout * 100) / 100,
-                  getExpenseCurrency(entryData, entryData.currency)
-                );
+                return formatWholeAmount(totalPayout, getExpenseCurrency(entryData, entryData.currency));
               },
               combined => {
                 if (combined.total_payout == null) {
@@ -1318,10 +1297,7 @@ const PayrollStatementPage = () => {
                 return (
                   <Tooltip title="Сума по всіх ставках місяця">
                     <span>
-                      {formatRate(
-                        Math.round(combined.total_payout * 100) / 100,
-                        getExpenseCurrency(employee.payroll_entry, employee.currency)
-                      )}
+                      {formatWholeAmount(combined.total_payout, getExpenseCurrency(employee.payroll_entry, employee.currency))}
                     </span>
                   </Tooltip>
                 );
@@ -1357,10 +1333,7 @@ const PayrollStatementPage = () => {
                     )})${describeUahRate(entryData)}`}
                   >
                     <span>
-                      {formatRate(
-                        Math.round(computedValue * 100) / 100,
-                        getExpenseCurrency(entryData, entryData.currency)
-                      )}
+                      {formatWholeAmount(computedValue, getExpenseCurrency(entryData, entryData.currency))}
                     </span>
                   </Tooltip>
                 );
@@ -1382,10 +1355,7 @@ const PayrollStatementPage = () => {
                     )})${describeUahRate(employee.payroll_entry)}`}
                   >
                     <span>
-                      {formatRate(
-                        Math.round(computedValue * 100) / 100,
-                        getExpenseCurrency(employee.payroll_entry, employee.currency)
-                      )}
+                      {formatWholeAmount(computedValue, getExpenseCurrency(employee.payroll_entry, employee.currency))}
                     </span>
                   </Tooltip>
                 );
@@ -1402,7 +1372,7 @@ const PayrollStatementPage = () => {
               const displayValue =
                 savedValue === null || savedValue === undefined
                   ? '-'
-                  : formatRate(savedValue, getExpenseCurrency(entryData, 'UAH'));
+                  : formatWholeAmount(savedValue, getExpenseCurrency(entryData, 'UAH'));
               return (
                 <div className={style.viewCellContainer}>
                   <Tooltip title={MANUAL_EXPENSE_UAH_HINT}>

@@ -11,6 +11,10 @@ export const formatRate = (rate, currency) => {
   return `${symbol}${formattedNumber}`;
 };
 
+// Відомості показують суми цілими (точні значення лишаються в розрахунках).
+export const formatWholeAmount = (value, currency) =>
+  formatRate(Math.round(Number(value) || 0), currency);
+
 // Використовується в "Зарплатній відомості" — і inline-редагуванням у таблиці,
 // і масовим редагуванням — щоб обидва місця клемпили однаково.
 export const clampToRange = (value, min, max) => {
