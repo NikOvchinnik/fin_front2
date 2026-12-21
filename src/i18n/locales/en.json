@@ -30,6 +30,8 @@
     "deactivated": "Deactivated"
   },
   "labels": {
+    "rateOnDate": "Rate {{rate}} as of {{date}}",
+    "rateValue": "Rate {{rate}}",
     "id": "ID",
     "requestDate": "Request date",
     "paymentDeadline": "Payment deadline",
@@ -332,7 +334,9 @@
   },
   "exchangeRate": {
     "title": "Edit exchange rates",
-    "date": "Date: {{date}}"
+    "date": "Date: {{date}}",
+    "historyTitle": "Rate history",
+    "historyDate": "Date"
   },
   "expandable": {
     "showAll": " Show all",

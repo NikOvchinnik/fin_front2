@@ -16,7 +16,7 @@ import {
 import BudgetEditForm from '../../components/Forms/BudgetEditForm/BudgetEditForm';
 import BudgetWatchForm from '../../components/Forms/BudgetWatchForm/BudgetWatchForm';
 import { sendBudgeting } from '../../helpers/axios/budgeting';
-import { formatMoney, getBudgetingAmountUah } from '../../helpers/amounts';
+import { getBudgetingAmountUah } from '../../helpers/amounts';
 import { isDeletedRecord } from '../../helpers/softDelete';
 import { useTranslation } from 'react-i18next';
 import { useSelector } from 'react-redux';
@@ -27,6 +27,7 @@ import {
   getSubdivisionName,
   normalizeDepartmentVisibleColumns,
 } from '../../helpers/departmentField';
+import UahAmount from '../UahAmount/UahAmount';
 
 const BudgetSearch = ({ dataRequests, onRefresh, deletedFilter }) => {
   const { t } = useTranslation();
@@ -121,13 +122,19 @@ const BudgetSearch = ({ dataRequests, onRefresh, deletedFilter }) => {
       amount_pessimistic_plain: request.amount_pessimistic ?? 0,
       currency: request.currency || '',
       currency_plain: request.currency || '',
-      amount_uah_optimistic: formatMoney(
-        getBudgetingAmountUah(request, 'optimistic')
+      amount_uah_optimistic: (
+        <UahAmount
+          amount={getBudgetingAmountUah(request, 'optimistic')}
+          entity={request}
+        />
       ),
       amount_uah_optimistic_plain:
         getBudgetingAmountUah(request, 'optimistic') ?? 0,
-      amount_uah_pessimistic: formatMoney(
-        getBudgetingAmountUah(request, 'pessimistic')
+      amount_uah_pessimistic: (
+        <UahAmount
+          amount={getBudgetingAmountUah(request, 'pessimistic')}
+          entity={request}
+        />
       ),
       amount_uah_pessimistic_plain:
         getBudgetingAmountUah(request, 'pessimistic') ?? 0,

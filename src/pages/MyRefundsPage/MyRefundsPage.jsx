@@ -37,7 +37,7 @@ import {
 } from '../../helpers/axios/payments';
 import { getContractors } from '../../helpers/axios/contractors';
 import Form from '../../components/Form/Form';
-import { formatMoney, getRequestAmountUah } from '../../helpers/amounts';
+import { getRequestAmountUah } from '../../helpers/amounts';
 import { isDeletedRecord } from '../../helpers/softDelete';
 import { useTranslation } from 'react-i18next';
 import {
@@ -50,6 +50,7 @@ import {
   getSubdivisionName,
   normalizeDepartmentVisibleColumns,
 } from '../../helpers/departmentField';
+import UahAmount from '../../components/UahAmount/UahAmount';
 
 const MyRefundsPage = () => {
   const { t } = useTranslation();
@@ -470,7 +471,9 @@ const MyRefundsPage = () => {
           })
         : '',
       amount_plain: request.amount ? request.amount : 0,
-      amount_uah: formatMoney(getRequestAmountUah(request)),
+      amount_uah: (
+        <UahAmount amount={getRequestAmountUah(request)} entity={request} />
+      ),
       amount_uah_plain: getRequestAmountUah(request) ?? 0,
       currency: request.currency?.name || '',
       currency_plain: request.currency?.name || '',

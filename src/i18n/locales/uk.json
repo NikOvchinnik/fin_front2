@@ -30,6 +30,8 @@
     "deactivated": "Деактивовані"
   },
   "labels": {
+    "rateOnDate": "Курс {{rate}} на {{date}}",
+    "rateValue": "Курс {{rate}}",
     "id": "ID",
     "requestDate": "Дата заявки",
     "paymentDeadline": "Кінцева дата оплати",
@@ -293,7 +295,9 @@
   },
   "exchangeRate": {
     "title": "Редагування курсів валют",
-    "date": "Дата: {{date}}"
+    "date": "Дата: {{date}}",
+    "historyTitle": "Історія курсів",
+    "historyDate": "Дата"
   },
   "expandable": {
     "showAll": " Показати все",
