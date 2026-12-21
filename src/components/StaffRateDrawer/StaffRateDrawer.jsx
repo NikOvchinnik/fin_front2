@@ -24,13 +24,13 @@ registerLocale('uk', {
 
 const currencyOptions = ['UAH', 'USD', 'EUR'];
 
-// "Спільні дані" — однакові для людини незалежно від того, скільки в неї
-// призначень (керівників). Керівник/юніт/департамент/підрозділ/посада/
-// графік належать конкретному призначенню — показуються нижче, під
-// вкладкою обраного керівника.
-const sharedInfoKeys = ['payment_form', 'payment_details', 'gender'];
+// "Спільні дані" — однакові для людини. Решта (зокрема форма оплати й
+// реквізити) належить призначенню — показується під вкладкою керівника.
+const sharedInfoKeys = ['gender'];
 
 const assignmentInfoKeys = [
+  'payment_form',
+  'payment_details',
   'unit',
   'department',
   'subdivision',

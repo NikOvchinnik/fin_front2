@@ -37,14 +37,10 @@ const CONFIG_FIELD_LABELS = {
   tax_formula: 'Податки',
 };
 
-// Усі поля, крім payment_details, належать конкретному призначенню, не
-// людині — тому другий аргумент.
+// Усі поля належать конкретному призначенню, не людині.
 export const getMissingConfigFields = (employee, assignment = employee) =>
   Object.entries(CONFIG_FIELD_LABELS)
-    .filter(([key]) => {
-      const value = key === 'payment_details' ? employee?.[key] : assignment?.[key];
-      return !value;
-    })
+    .filter(([key]) => !assignment?.[key])
     .map(([, label]) => label);
 
 export const isEmployeeConfigured = (employee, assignment = employee) =>
@@ -96,12 +92,11 @@ export const requiredEmployeeFields = [
   'local_full_name',
   'accounting_full_name',
   'tax_id',
-  'payment_details',
 ];
 
 // "Особисті дані" — заповнюються один раз на людину. "Призначення" —
 // окремий блок на кожного керівника (unit/department/subdivision/посада/
-// графік/дати/форма оплати/сам керівник) — один співробітник може мати
+// графік/дати/форма оплати/реквізити/сам керівник) — один співробітник може мати
 // кілька таких блоків одночасно (MAX_ASSIGNMENTS_PER_EMPLOYEE = 3,
 // синхронізовано з бекендом).
 export const MAX_ASSIGNMENTS_PER_EMPLOYEE = 3;
@@ -110,7 +105,6 @@ export const personFieldKeys = [
   'full_name',
   'accounting_full_name',
   'local_full_name',
-  'payment_details',
   'tax_id',
   'gender',
   'contacts',
@@ -124,6 +118,7 @@ export const assignmentFieldKeys = [
   'position',
   'work_schedule',
   'payment_form',
+  'payment_details',
   'hire_date',
   'termination_date',
 ];
@@ -137,6 +132,7 @@ export const emptyAssignment = {
   position: '',
   work_schedule: '',
   payment_form_id: '',
+  payment_details: '',
   hire_date: '',
   termination_date: '',
 };
@@ -154,6 +150,7 @@ export const normalizeAssignment = assignment => ({
   work_schedule: assignment?.work_schedule ?? '',
   payment_form_id:
     assignment?.payment_form_id ?? assignment?.payment_form_details?.id ?? '',
+  payment_details: assignment?.payment_details ?? '',
   hire_date: String(assignment?.hire_date ?? '').slice(0, 10),
   termination_date: String(assignment?.termination_date ?? '').slice(0, 10),
 });
@@ -166,6 +163,7 @@ export const buildAssignmentPayload = assignment => ({
   position: normalizeEmployeeValue(assignment.position),
   work_schedule: normalizeEmployeeValue(assignment.work_schedule),
   payment_form_id: assignment.payment_form_id || null,
+  payment_details: normalizeEmployeeValue(assignment.payment_details),
   hire_date: normalizeEmployeeValue(assignment.hire_date),
   termination_date: normalizeEmployeeValue(assignment.termination_date) || null,
 });
