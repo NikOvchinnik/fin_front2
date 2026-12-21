@@ -46,6 +46,7 @@ const ASSIGNMENT_DISPLAY_FIELD_KEYS = [
   'position',
   'work_schedule',
   'payment_form',
+  'payment_details',
   'manager',
   'hire_date',
   'termination_date',
