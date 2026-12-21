@@ -366,7 +366,9 @@ const BudgetSearch = ({ dataRequests, onRefresh, deletedFilter }) => {
       closeModalConfirm();
       Notify.success(t('notifications.budgetSent'));
     } catch (error) {
-      Notify.failure(t('notifications.genericError'));
+      Notify.failure(
+        error?.response?.data?.message || t('notifications.genericError')
+      );
       console.error('Error: ', error);
     }
   };

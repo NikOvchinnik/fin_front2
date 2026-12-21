@@ -21,13 +21,18 @@ import { useTranslation } from 'react-i18next';
 import { getSubdivisions } from '../../../helpers/axios/subdivisions';
 import { mapSubdivisionOptions } from '../../../helpers/departmentField';
 import { isFinanceRole } from '../../../helpers/roles';
+import {
+  isCategoryAvailableOn,
+  periodToIsoDate,
+} from '../../../helpers/expenseCategories';
 
 const BudgetNewForm = ({ closeModal, onRefresh }) => {
   const { t } = useTranslation();
   const [UnitOptions, setUnitOptions] = useState([]);
   const [subdivisionOptions, setSubdivisionOptions] = useState([]);
   const [currencyOptions, setCurrencyOptions] = useState([]);
-  const [expenseCategoryOptions, setExpenseCategoryOptions] = useState([]);
+  const [expenseCategories, setExpenseCategories] = useState([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState('');
   const [loading, setLoading] = useState(true);
   const [weeksOptions, setWeeksOptions] = useState([]);
   const userName = useSelector(selectUserName);
@@ -35,6 +40,7 @@ const BudgetNewForm = ({ closeModal, onRefresh }) => {
   const canViewSubdivision = isFinanceRole(userRole);
 
   const defaultPeriod = dayjs().format('MM.YYYY');
+  const [selectedPeriod, setSelectedPeriod] = useState(defaultPeriod);
 
   const defaultWeeks = getWeeksOfMonth(defaultPeriod);
 
@@ -68,11 +74,7 @@ const BudgetNewForm = ({ closeModal, onRefresh }) => {
         );
 
         const expenseCategories = await getExpenseCategories();
-        setExpenseCategoryOptions(
-          expenseCategories
-            .filter(e => e.is_active)
-            .map(e => ({ value: e.id, label: e.name }))
-        );
+        setExpenseCategories(expenseCategories.filter(e => e.is_active));
 
         setWeeksOptions(defaultWeeks);
       } catch {
@@ -83,6 +85,26 @@ const BudgetNewForm = ({ closeModal, onRefresh }) => {
     };
     fetchData();
   }, [canViewSubdivision]);
+
+  const findCategory = id => expenseCategories.find(e => e.id === id);
+  const periodDate = periodToIsoDate(selectedPeriod);
+
+  const expenseCategoryOptions = expenseCategories
+    .filter(
+      e => isCategoryAvailableOn(e, periodDate) || e.id === selectedCategoryId
+    )
+    .map(e => ({ value: e.id, label: e.name }));
+
+  const handlePeriodChange = (value, setValue) => {
+    setSelectedPeriod(value);
+    setWeeksOptions(getWeeksOfMonth(value));
+    setValue('week', '', { shouldValidate: true });
+    const selected = findCategory(selectedCategoryId);
+    if (selected && !isCategoryAvailableOn(selected, periodToIsoDate(value))) {
+      setSelectedCategoryId('');
+      setValue('expense_category_id', '', { shouldValidate: true });
+    }
+  };
 
   const fields = [
     {
@@ -114,7 +136,13 @@ const BudgetNewForm = ({ closeModal, onRefresh }) => {
       name: 'expense_category_id',
       label: t('labels.expenseCategory'),
       options: expenseCategoryOptions,
-      validation: { required: t('validation.required') },
+      validation: {
+        required: t('validation.required'),
+        validate: id =>
+          isCategoryAvailableOn(findCategory(id), periodDate) ||
+          t('validation.expenseCategoryUnavailable'),
+      },
+      onChange: option => setSelectedCategoryId(option?.value ?? ''),
     },
     {
       type: 'select',
@@ -122,10 +150,7 @@ const BudgetNewForm = ({ closeModal, onRefresh }) => {
       label: t('labels.plannedPeriod'),
       options: generateDefaultPeriods(12),
       validation: { required: t('validation.required') },
-      onChange: (value, setValue) => {
-        setWeeksOptions(getWeeksOfMonth(value));
-        setValue('week', '', { shouldValidate: true });
-      },
+      onChange: handlePeriodChange,
     },
     {
       type: 'select',

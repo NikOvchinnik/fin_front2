@@ -9,6 +9,10 @@ import { getUnits } from '../../../helpers/axios/units';
 import { getSubdivisions } from '../../../helpers/axios/subdivisions';
 import { mapSubdivisionOptions } from '../../../helpers/departmentField';
 import { isFinanceRole } from '../../../helpers/roles';
+import {
+  isCategoryAvailableOnAll,
+  periodToIsoDate,
+} from '../../../helpers/expenseCategories';
 import { generateDefaultPeriods } from '../../../helpers/periods';
 import { getWeeksOfMonth } from '../../../helpers/budgetingWeekOptions';
 import {
@@ -34,7 +38,8 @@ const BulkBudgetingForm = ({ closeModal, onRefresh }) => {
   const [unitOptions, setUnitOptions] = useState([]);
   const [subdivisionOptions, setSubdivisionOptions] = useState([]);
   const [currencyOptions, setCurrencyOptions] = useState([]);
-  const [expenseCategoryOptions, setExpenseCategoryOptions] = useState([]);
+  const [expenseCategories, setExpenseCategories] = useState([]);
+  const [categoryFormKey, setCategoryFormKey] = useState(0);
 
   const [sharedValues, setSharedValues] = useState({
     unit: '',
@@ -92,11 +97,7 @@ const BulkBudgetingForm = ({ closeModal, onRefresh }) => {
         setCurrencyOptions(currencies.map(c => ({ value: c.id, label: c.name })));
 
         const expenseCategories = await getExpenseCategories();
-        setExpenseCategoryOptions(
-          expenseCategories
-            .filter(e => e.is_active)
-            .map(e => ({ value: e.id, label: e.name }))
-        );
+        setExpenseCategories(expenseCategories.filter(e => e.is_active));
       } catch {
         Notify.failure('Сталася помилка, спробуйте ще раз');
       } finally {
@@ -105,6 +106,23 @@ const BulkBudgetingForm = ({ closeModal, onRefresh }) => {
     };
     fetchData();
   }, [canViewSubdivision]);
+
+  const categoryDates = months.map(periodToIsoDate);
+
+  const expenseCategoryOptions = expenseCategories
+    .filter(e => isCategoryAvailableOnAll(e, categoryDates))
+    .map(e => ({ value: e.id, label: e.name }));
+
+  useEffect(() => {
+    const selected = expenseCategories.find(
+      e => e.id === sharedValues.expense_category_id
+    );
+    if (selected && !isCategoryAvailableOnAll(selected, categoryDates)) {
+      setSharedValues(prev => ({ ...prev, expense_category_id: '' }));
+      setCategoryFormKey(key => key + 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categoryDates.join(','), expenseCategories]);
 
   const handleEntryChange = (period, key, rawValue) => {
     const value = rawValue.replace(',', '.').replace(/[^0-9.]/g, '');
@@ -254,6 +272,7 @@ const BulkBudgetingForm = ({ closeModal, onRefresh }) => {
                   })),
               },
             ]}
+            key={categoryFormKey}
             defaultValues={{ expense_category_id: sharedValues.expense_category_id }}
           />
         </div>
