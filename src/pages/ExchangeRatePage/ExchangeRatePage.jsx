@@ -1,9 +1,14 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import DocTitle from '../../components/DocTitle/DocTitle';
 import style from './ExchangeRatePage.module.css';
 import { Notify } from 'notiflix';
 import Loader from '../../components/Loader/Loader';
-import { getCurrencies, updateCurrencies } from '../../helpers/axios/payments';
+import {
+  getCurrencies,
+  getCurrencyHistory,
+  updateCurrencies,
+} from '../../helpers/axios/payments';
+import dayjs from 'dayjs';
 import ReactCountryFlag from 'react-country-flag';
 import Icon from '../../components/Icon/Icon';
 import { useSelector } from 'react-redux';
@@ -15,6 +20,7 @@ const ExchangeRatePage = () => {
   const [loading, setLoading] = useState(true);
   const [currencies, setCurrencies] = useState([]);
   const [updatedRates, setUpdatedRates] = useState({});
+  const [history, setHistory] = useState([]);
   const userId = useSelector(selectUserId);
 
   const fetchData = useCallback(async () => {
@@ -26,6 +32,7 @@ const ExchangeRatePage = () => {
         initialRates[c.id] = c.rate;
       });
       setUpdatedRates(initialRates);
+      setHistory(await getCurrencyHistory());
     } catch {
       Notify.failure(t('notifications.genericError'));
     } finally {
@@ -60,6 +67,18 @@ const ExchangeRatePage = () => {
       Notify.failure(t('notifications.ratesSaveFailed'));
     }
   };
+
+  const historyDates = useMemo(
+    () => [...new Set(history.map(entry => entry.rate_date))],
+    [history]
+  );
+  const historyRates = useMemo(() => {
+    const map = {};
+    history.forEach(entry => {
+      map[`${entry.rate_date}|${entry.currency_id}`] = entry.rate;
+    });
+    return map;
+  }, [history]);
 
   const CURRENCY_TO_COUNTRY = {
     UAH: 'UA', // Україна
@@ -116,6 +135,35 @@ const ExchangeRatePage = () => {
           <button className={style.saveButton} onClick={handleSaveAll}>
             {t('actions.saveAll')}
           </button>
+          {historyDates.length > 0 && (
+            <div className={style.historyContainer}>
+              <h2 className={style.historyTitle}>
+                {t('exchangeRate.historyTitle')}
+              </h2>
+              <table className={style.historyTable}>
+                <thead>
+                  <tr>
+                    <th>{t('exchangeRate.historyDate')}</th>
+                    {currencies.map(currency => (
+                      <th key={currency.id}>{currency.name}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {historyDates.map(date => (
+                    <tr key={date}>
+                      <td>{dayjs(date).format('DD.MM.YYYY')}</td>
+                      {currencies.map(currency => (
+                        <td key={currency.id}>
+                          {historyRates[`${date}|${currency.id}`] ?? '—'}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       )}
     </>

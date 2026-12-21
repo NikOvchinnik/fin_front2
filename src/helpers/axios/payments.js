@@ -39,3 +39,11 @@ export const updateCurrencies = async payload => {
     throw error;
   }
 };
+
+export const getCurrencyHistory = async () => {
+  try {
+    return await axios.get('/api/payment/currency-history');
+  } catch (error) {
+    throw error;
+  }
+};

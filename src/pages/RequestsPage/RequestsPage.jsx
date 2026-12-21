@@ -44,7 +44,7 @@ import SendFilesForm from '../../components/Forms/SendFilesForm/SendFilesForm';
 import { getContractors } from '../../helpers/axios/contractors';
 import BulkApproveForm from '../../components/Forms/BulkApproveForm/BulkApproveForm';
 import { changeFinStatusBulk } from '../../helpers/axios/requests';
-import { formatMoney, getRequestAmountUah } from '../../helpers/amounts';
+import { getRequestAmountUah } from '../../helpers/amounts';
 import { FinancialRequestStatus, UserRole } from '../../helpers/enums';
 import { isDeletedRecord } from '../../helpers/softDelete';
 import { useTranslation } from 'react-i18next';
@@ -58,6 +58,7 @@ import {
   getSubdivisionName,
   normalizeDepartmentVisibleColumns,
 } from '../../helpers/departmentField';
+import UahAmount from '../../components/UahAmount/UahAmount';
 
 const RequestsPage = () => {
   const { t } = useTranslation();
@@ -632,7 +633,9 @@ const RequestsPage = () => {
       amount_plain: request.amount ? request.amount : 0,
       currency: request.currency?.name || '',
       currency_plain: request.currency?.name || '',
-      amount_uah: formatMoney(getRequestAmountUah(request)),
+      amount_uah: (
+        <UahAmount amount={getRequestAmountUah(request)} entity={request} />
+      ),
       amount_uah_plain: getRequestAmountUah(request) ?? 0,
       expense_category: request.expense_category?.name || '',
       expense_category_plain: request.expense_category?.name || '',

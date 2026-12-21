@@ -87,3 +87,34 @@
     gap: 24px;
   }
 }
+
+.historyContainer {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.historyTitle {
+  margin-bottom: 12px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1a1a1a;
+}
+
+.historyTable {
+  border-collapse: collapse;
+  font-size: 14px;
+  color: #474747;
+}
+
+.historyTable th,
+.historyTable td {
+  padding: 6px 12px;
+  border: 1px solid #e0e0e0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.historyTable th:first-child,
+.historyTable td:first-child {
+  text-align: left;
+}

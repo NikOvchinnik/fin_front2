@@ -21,7 +21,7 @@ import WatchRequestForm from '../../components/Forms/WatchRequestForm/WatchReque
 import { exportToCSV } from '../../helpers/exportToCSV';
 import ModalColumnsForm from '../../components/Forms/ModalColumnsForm/ModalColumnsForm';
 import SendFilesForm from '../../components/Forms/SendFilesForm/SendFilesForm';
-import { formatMoney, getRequestAmountUah } from '../../helpers/amounts';
+import { getRequestAmountUah } from '../../helpers/amounts';
 import { isDeletedRecord } from '../../helpers/softDelete';
 import { FinancialRequestStatus } from '../../helpers/enums';
 import { useTranslation } from 'react-i18next';
@@ -31,6 +31,7 @@ import {
   getSubdivisionName,
   normalizeDepartmentVisibleColumns,
 } from '../../helpers/departmentField';
+import UahAmount from '../UahAmount/UahAmount';
 
 const RequestSearch = ({ dataRequests, onRefresh, deletedFilter }) => {
   const { t } = useTranslation();
@@ -147,7 +148,9 @@ const RequestSearch = ({ dataRequests, onRefresh, deletedFilter }) => {
             })
           : '',
       amount_plain: request.amount ?? 0,
-      amount_uah: formatMoney(getRequestAmountUah(request)),
+      amount_uah: (
+        <UahAmount amount={getRequestAmountUah(request)} entity={request} />
+      ),
       amount_uah_plain: getRequestAmountUah(request) ?? 0,
       currency: request.currency?.name || '',
       currency_plain: request.currency?.name || '',

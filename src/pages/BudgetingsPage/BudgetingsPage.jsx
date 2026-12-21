@@ -38,7 +38,7 @@ import ApproveBudgetingForm from '../../components/Forms/ApproveBudgetingForm/Ap
 import ApproveBudgetingWatchForm from '../../components/Forms/ApproveBudgetingWatchForm/ApproveBudgetingWatchForm';
 import { exportToCSV } from '../../helpers/exportToCSV';
 import BulkApproveForm from '../../components/Forms/BulkApproveForm/BulkApproveForm';
-import { formatMoney, getBudgetingAmountUah } from '../../helpers/amounts';
+import { getBudgetingAmountUah } from '../../helpers/amounts';
 import { isDeletedRecord } from '../../helpers/softDelete';
 import { useTranslation } from 'react-i18next';
 import {
@@ -51,6 +51,7 @@ import {
   getSubdivisionName,
   normalizeDepartmentVisibleColumns,
 } from '../../helpers/departmentField';
+import UahAmount from '../../components/UahAmount/UahAmount';
 
 const BudgetingsPage = () => {
   const { t } = useTranslation();
@@ -513,13 +514,19 @@ const BudgetingsPage = () => {
       amount_pessimistic_plain: request.amount_pessimistic ?? 0,
       currency: request.currency || '',
       currency_plain: request.currency || '',
-      amount_uah_optimistic: formatMoney(
-        getBudgetingAmountUah(request, 'optimistic')
+      amount_uah_optimistic: (
+        <UahAmount
+          amount={getBudgetingAmountUah(request, 'optimistic')}
+          entity={request}
+        />
       ),
       amount_uah_optimistic_plain:
         getBudgetingAmountUah(request, 'optimistic') ?? 0,
-      amount_uah_pessimistic: formatMoney(
-        getBudgetingAmountUah(request, 'pessimistic')
+      amount_uah_pessimistic: (
+        <UahAmount
+          amount={getBudgetingAmountUah(request, 'pessimistic')}
+          entity={request}
+        />
       ),
       amount_uah_pessimistic_plain:
         getBudgetingAmountUah(request, 'pessimistic') ?? 0,

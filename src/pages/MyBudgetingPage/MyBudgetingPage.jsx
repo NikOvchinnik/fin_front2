@@ -37,7 +37,7 @@ import {
   getExpenseCategories,
 } from '../../helpers/axios/payments';
 import Form from '../../components/Form/Form';
-import { formatMoney, getBudgetingAmountUah } from '../../helpers/amounts';
+import { getBudgetingAmountUah } from '../../helpers/amounts';
 import GoogleSheetImportForm from '../../components/Forms/GoogleSheetImportForm/GoogleSheetImportForm';
 import { BudgetingStatus, UserRole } from '../../helpers/enums';
 import { isDeletedRecord } from '../../helpers/softDelete';
@@ -52,6 +52,7 @@ import {
   getSubdivisionName,
   normalizeDepartmentVisibleColumns,
 } from '../../helpers/departmentField';
+import UahAmount from '../../components/UahAmount/UahAmount';
 
 const MyBudgetingPage = () => {
   const { t } = useTranslation();
@@ -550,13 +551,19 @@ const MyBudgetingPage = () => {
       amount_pessimistic_plain: request.amount_pessimistic ?? 0,
       currency: request.currency || '',
       currency_plain: request.currency || '',
-      amount_uah_optimistic: formatMoney(
-        getBudgetingAmountUah(request, 'optimistic')
+      amount_uah_optimistic: (
+        <UahAmount
+          amount={getBudgetingAmountUah(request, 'optimistic')}
+          entity={request}
+        />
       ),
       amount_uah_optimistic_plain:
         getBudgetingAmountUah(request, 'optimistic') ?? 0,
-      amount_uah_pessimistic: formatMoney(
-        getBudgetingAmountUah(request, 'pessimistic')
+      amount_uah_pessimistic: (
+        <UahAmount
+          amount={getBudgetingAmountUah(request, 'pessimistic')}
+          entity={request}
+        />
       ),
       amount_uah_pessimistic_plain:
         getBudgetingAmountUah(request, 'pessimistic') ?? 0,
