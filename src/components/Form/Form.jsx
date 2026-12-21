@@ -271,7 +271,7 @@ const Form = ({
                   helperText={errors[field.name]?.message}
                   onChange={e => {
                     input.onChange(e);
-                    field.onChange && field.onChange(e.target.value);
+                    field.onChange && field.onChange(e.target.value, setValue);
                   }}
                   slotProps={{
                     inputLabel: {

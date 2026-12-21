@@ -130,6 +130,7 @@
     "todayNotAllowed": "Не можна обрати сьогоднішній день",
     "onlyTueOrThu": "Можна обрати тільки Вт або Чт",
     "selectWeekForPeriod": "Оберіть тиждень для обраного періоду",
+    "expenseCategoryUnavailable": "Ця стаття витрат недоступна для обраної дати",
     "emailRequired": "*вкажіть ваш email",
     "passwordRequired": "*вкажіть ваш пароль",
     "newPasswordRequired": "*вкажіть новий пароль",

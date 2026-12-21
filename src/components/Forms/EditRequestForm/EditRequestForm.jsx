@@ -35,6 +35,7 @@ import {
   mapSubdivisionOptions,
 } from '../../../helpers/departmentField';
 import { isFinanceRole } from '../../../helpers/roles';
+import { isCategoryAvailableOn } from '../../../helpers/expenseCategories';
 
 const refundIds = [15, 16, 17, 18, 19];
 
@@ -47,7 +48,13 @@ const EditRequestForm = ({ request, closeModal, onRefresh, formType }) => {
   const [paymentFormOptions, setPaymentFormOptions] = useState([]);
   const [subdivisionOptions, setSubdivisionOptions] = useState([]);
   const [currencyOptions, setCurrencyOptions] = useState([]);
-  const [expenseCategoryOptions, setExpenseCategoryOptions] = useState([]);
+  const [expenseCategories, setExpenseCategories] = useState([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState(
+    request.expense_category_id || ''
+  );
+  const [paymentDate, setPaymentDate] = useState(
+    request.payment_date_await || dayjs().format('YYYY-MM-DD')
+  );
   const [contractorsOptions, setContractorsOptions] = useState([]);
   const [isModalConfirmOpen, setModalConfirmOpen] = useState(false);
   const [isModalLinkOpen, setModalLinkOpen] = useState(false);
@@ -103,22 +110,18 @@ const EditRequestForm = ({ request, closeModal, onRefresh, formType }) => {
           );
         }
 
-        let options = filteredExpenseCategories.map(e => ({
-          value: e.id,
-          label: e.name,
-        }));
-
+        const categories = [...filteredExpenseCategories];
         if (
           request.expense_category &&
           !request.expense_category_active
         ) {
-          options.push({
-            value: request.expense_category_id,
-            label: request.expense_category,
+          categories.push({
+            id: request.expense_category_id,
+            name: request.expense_category,
           });
         }
 
-        setExpenseCategoryOptions(options);
+        setExpenseCategories(categories);
 
         const contractors = await getContractors();
         const contractorSelector = contractors.map(e => ({
@@ -189,6 +192,24 @@ const EditRequestForm = ({ request, closeModal, onRefresh, formType }) => {
     }
   };
 
+  const findCategory = id => expenseCategories.find(e => e.id === id);
+
+  // Обрану статтю лишаємо в списку, щоб було видно, чому поле не проходить валідацію.
+  const expenseCategoryOptions = expenseCategories
+    .filter(
+      e => isCategoryAvailableOn(e, paymentDate) || e.id === selectedCategoryId
+    )
+    .map(e => ({ value: e.id, label: e.name }));
+
+  const handlePaymentDateChange = (value, setValue) => {
+    setPaymentDate(value);
+    const selected = findCategory(selectedCategoryId);
+    if (selected && !isCategoryAvailableOn(selected, value)) {
+      setSelectedCategoryId('');
+      setValue('expense_category_id', '', { shouldValidate: true });
+    }
+  };
+
   const fields = [
     {
       type: 'autocomplete-select',
@@ -202,7 +223,13 @@ const EditRequestForm = ({ request, closeModal, onRefresh, formType }) => {
       name: 'expense_category_id',
       label: t('labels.expenseCategory'),
       options: expenseCategoryOptions,
-      validation: { required: t('validation.required') },
+      validation: {
+        required: t('validation.required'),
+        validate: id =>
+          isCategoryAvailableOn(findCategory(id), paymentDate) ||
+          t('validation.expenseCategoryUnavailable'),
+      },
+      onChange: option => setSelectedCategoryId(option?.value ?? ''),
     },
     {
       type: 'autocomplete-select',
@@ -243,6 +270,7 @@ const EditRequestForm = ({ request, closeModal, onRefresh, formType }) => {
     {
       type: 'date',
       name: 'payment_date_await',
+      onChange: handlePaymentDateChange,
       label: canPickAnyPaymentDate
         ? t('labels.paymentDate')
         : t('labels.paymentDateRestricted'),

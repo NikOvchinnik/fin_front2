@@ -13,6 +13,10 @@ import { getUnits } from '../../../helpers/axios/units';
 import { getSubdivisions } from '../../../helpers/axios/subdivisions';
 import { mapSubdivisionOptions } from '../../../helpers/departmentField';
 import { isFinanceRole } from '../../../helpers/roles';
+import {
+  isCategoryAvailableOnAll,
+  periodToIsoDate,
+} from '../../../helpers/expenseCategories';
 import { periodOptions } from '../../../helpers/paymentPeriods';
 import { translateOptions } from '../../../helpers/i18nOptions';
 import { generateDefaultPeriods } from '../../../helpers/periods';
@@ -48,7 +52,8 @@ const BulkPaymentForm = ({ closeModal, onRefresh }) => {
   const [unitOptions, setUnitOptions] = useState([]);
   const [subdivisionOptions, setSubdivisionOptions] = useState([]);
   const [currencyOptions, setCurrencyOptions] = useState([]);
-  const [expenseCategoryOptions, setExpenseCategoryOptions] = useState([]);
+  const [expenseCategories, setExpenseCategories] = useState([]);
+  const [categoryFormKey, setCategoryFormKey] = useState(0);
   const [paymentFormOptions, setPaymentFormOptions] = useState([]);
   const [contractorsOptions, setContractorsOptions] = useState([]);
 
@@ -120,11 +125,7 @@ const BulkPaymentForm = ({ closeModal, onRefresh }) => {
         setCurrencyOptions(currencies.map(c => ({ value: c.id, label: c.name })));
 
         const expenseCategories = await getExpenseCategories();
-        setExpenseCategoryOptions(
-          expenseCategories
-            .filter(e => e.is_active)
-            .map(e => ({ value: e.id, label: e.name }))
-        );
+        setExpenseCategories(expenseCategories.filter(e => e.is_active));
 
         const paymentForms = await getPaymentForms();
         setPaymentFormOptions(
@@ -174,6 +175,25 @@ const BulkPaymentForm = ({ closeModal, onRefresh }) => {
   const hasNegativeAmount = months.some(
     period => Number(entries[period]?.amount) < 0
   );
+
+  const categoryDates = months.map(
+    period => entries[period]?.payment_date_await || periodToIsoDate(period)
+  );
+
+  const expenseCategoryOptions = expenseCategories
+    .filter(e => isCategoryAvailableOnAll(e, categoryDates))
+    .map(e => ({ value: e.id, label: e.name }));
+
+  useEffect(() => {
+    const selected = expenseCategories.find(
+      e => e.id === sharedValues.expense_category_id
+    );
+    if (selected && !isCategoryAvailableOnAll(selected, categoryDates)) {
+      setSharedValues(prev => ({ ...prev, expense_category_id: '' }));
+      setCategoryFormKey(key => key + 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categoryDates.join(','), expenseCategories]);
 
   const hasMissingDate = months.some(period => !entries[period]?.payment_date_await);
 
@@ -298,6 +318,7 @@ const BulkPaymentForm = ({ closeModal, onRefresh }) => {
                   })),
               },
             ]}
+            key={categoryFormKey}
             defaultValues={{ expense_category_id: sharedValues.expense_category_id }}
           />
         </div>

@@ -23,6 +23,7 @@ import { selectUserRole } from '../../../redux/auth/selectors';
 import { getSubdivisions } from '../../../helpers/axios/subdivisions';
 import { mapSubdivisionOptions } from '../../../helpers/departmentField';
 import { isFinanceRole } from '../../../helpers/roles';
+import { isCategoryAvailableOn } from '../../../helpers/expenseCategories';
 
 const refundIds = [15, 16, 17, 18, 19];
 
@@ -36,7 +37,8 @@ const NewRequestForm = ({ closeModal, onRefresh, formType }) => {
   const [subdivisionOptions, setSubdivisionOptions] = useState([]);
   const [currencyOptions, setCurrencyOptions] = useState([]);
   const [contractorsOptions, setContractorsOptions] = useState([]);
-  const [expenseCategoryOptions, setExpenseCategoryOptions] = useState([]);
+  const [expenseCategories, setExpenseCategories] = useState([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -78,11 +80,7 @@ const NewRequestForm = ({ closeModal, onRefresh, formType }) => {
             : expenseCategories.filter(
                 e => e.is_active && !refundIds.includes(e.id)
               );
-        const expenseCategorySelector = filteredExpenseCategories.map(e => ({
-          value: e.id,
-          label: e.name,
-        }));
-        setExpenseCategoryOptions(expenseCategorySelector);
+        setExpenseCategories(filteredExpenseCategories);
 
         const contractors = await getContractors();
         const contractorSelector = contractors.map(e => ({
@@ -110,6 +108,23 @@ const NewRequestForm = ({ closeModal, onRefresh, formType }) => {
     return date.add(1, 'week').day(2); // Чт/Пт/Сб → наступний вівторок
   };
 
+  const [paymentDate, setPaymentDate] = useState(() =>
+    getNextTuesdayOrThursday().format('YYYY-MM-DD')
+  );
+
+  const expenseCategoryOptions = expenseCategories
+    .filter(e => isCategoryAvailableOn(e, paymentDate))
+    .map(e => ({ value: e.id, label: e.name }));
+
+  const handlePaymentDateChange = (value, setValue) => {
+    setPaymentDate(value);
+    const selected = expenseCategories.find(e => e.id === selectedCategoryId);
+    if (selected && !isCategoryAvailableOn(selected, value)) {
+      setSelectedCategoryId('');
+      setValue('expense_category_id', '', { shouldValidate: true });
+    }
+  };
+
   const fields = [
     {
       type: 'autocomplete-select',
@@ -124,6 +139,7 @@ const NewRequestForm = ({ closeModal, onRefresh, formType }) => {
       label: t('labels.expenseCategory'),
       options: expenseCategoryOptions,
       validation: { required: t('validation.required') },
+      onChange: option => setSelectedCategoryId(option?.value ?? ''),
     },
     {
       type: 'autocomplete-select',
@@ -164,6 +180,7 @@ const NewRequestForm = ({ closeModal, onRefresh, formType }) => {
     {
       type: 'date',
       name: 'payment_date_await',
+      onChange: handlePaymentDateChange,
       label: canPickAnyPaymentDate
         ? t('labels.paymentDate')
         : t('labels.paymentDateRestricted'),
@@ -306,8 +323,7 @@ const NewRequestForm = ({ closeModal, onRefresh, formType }) => {
               amount: '',
               currency_id: '',
               payment_period: '',
-              payment_date_await:
-                getNextTuesdayOrThursday().format('YYYY-MM-DD'),
+              payment_date_await: paymentDate,
               expense_category_id: '',
               comment: '',
               files: '',

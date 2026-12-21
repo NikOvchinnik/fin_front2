@@ -169,6 +169,7 @@
     "todayNotAllowed": "Today's date cannot be selected",
     "onlyTueOrThu": "Only Tue or Thu can be selected",
     "selectWeekForPeriod": "Select a week for the selected period",
+    "expenseCategoryUnavailable": "This expense category is not available for the selected date",
     "emailRequired": "*enter your email",
     "passwordRequired": "*enter your password",
     "newPasswordRequired": "*enter a new password",

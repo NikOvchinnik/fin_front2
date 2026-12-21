@@ -33,6 +33,10 @@ import {
   mapSubdivisionOptions,
 } from '../../../helpers/departmentField';
 import { isFinanceRole } from '../../../helpers/roles';
+import {
+  isCategoryAvailableOn,
+  periodToIsoDate,
+} from '../../../helpers/expenseCategories';
 
 const BudgetEditForm = ({ request, closeModal, onRefresh }) => {
   const { t } = useTranslation();
@@ -41,7 +45,10 @@ const BudgetEditForm = ({ request, closeModal, onRefresh }) => {
   const [UnitOptions, setUnitOptions] = useState([]);
   const [subdivisionOptions, setSubdivisionOptions] = useState([]);
   const [currencyOptions, setCurrencyOptions] = useState([]);
-  const [expenseCategoryOptions, setExpenseCategoryOptions] = useState([]);
+  const [expenseCategories, setExpenseCategories] = useState([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState(
+    request.expense_category?.id || ''
+  );
   const [loading, setLoading] = useState(true);
   const [weeksOptions, setWeeksOptions] = useState([]);
   const [isModalConfirmOpen, setModalConfirmOpen] = useState(false);
@@ -50,6 +57,7 @@ const BudgetEditForm = ({ request, closeModal, onRefresh }) => {
   const defaultPeriod = dayjs().format('MM.YYYY');
   const requestPeriod = request?.plan_period || '';
   const requestWeekValue = request?.week || '';
+  const [selectedPeriod, setSelectedPeriod] = useState(requestPeriod);
 
   const savedPeriod = requestPeriod || null;
 
@@ -89,18 +97,12 @@ const BudgetEditForm = ({ request, closeModal, onRefresh }) => {
 
         const expenseCategories = await getExpenseCategories();
         const currentCategory = request.expense_category;
-        let options = expenseCategories
-          .filter(e => e.is_active)
-          .map(e => ({ value: e.id, label: e.name }));
-
+        const categories = expenseCategories.filter(e => e.is_active);
         if (currentCategory && !currentCategory.is_active) {
-          options.push({
-            value: currentCategory.id,
-            label: currentCategory.name,
-          });
+          categories.push({ id: currentCategory.id, name: currentCategory.name });
         }
 
-        setExpenseCategoryOptions(options);
+        setExpenseCategories(categories);
 
         setWeeksOptions(defaultWeeks);
       } catch {
@@ -141,6 +143,26 @@ const BudgetEditForm = ({ request, closeModal, onRefresh }) => {
     }
   };
 
+  const findCategory = id => expenseCategories.find(e => e.id === id);
+  const periodDate = periodToIsoDate(selectedPeriod);
+
+  const expenseCategoryOptions = expenseCategories
+    .filter(
+      e => isCategoryAvailableOn(e, periodDate) || e.id === selectedCategoryId
+    )
+    .map(e => ({ value: e.id, label: e.name }));
+
+  const handlePeriodChange = (value, setValue) => {
+    setSelectedPeriod(value);
+    setWeeksOptions(getWeeksOfMonth(value));
+    setValue('week', '', { shouldValidate: true });
+    const selected = findCategory(selectedCategoryId);
+    if (selected && !isCategoryAvailableOn(selected, periodToIsoDate(value))) {
+      setSelectedCategoryId('');
+      setValue('expense_category_id', '', { shouldValidate: true });
+    }
+  };
+
   const fields = [
     {
       type: 'text',
@@ -171,7 +193,13 @@ const BudgetEditForm = ({ request, closeModal, onRefresh }) => {
       name: 'expense_category_id',
       label: t('labels.expenseCategory'),
       options: expenseCategoryOptions,
-      validation: { required: t('validation.required') },
+      validation: {
+        required: t('validation.required'),
+        validate: id =>
+          isCategoryAvailableOn(findCategory(id), periodDate) ||
+          t('validation.expenseCategoryUnavailable'),
+      },
+      onChange: option => setSelectedCategoryId(option?.value ?? ''),
     },
     {
       type: 'select',
@@ -179,10 +207,7 @@ const BudgetEditForm = ({ request, closeModal, onRefresh }) => {
       label: t('labels.plannedPeriod'),
       options: periods,
       validation: { required: t('validation.required') },
-      onChange: (value, setValue) => {
-        setWeeksOptions(getWeeksOfMonth(value));
-        setValue('week', '', { shouldValidate: true });
-      },
+      onChange: handlePeriodChange,
     },
     {
       type: 'select',
