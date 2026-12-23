@@ -69,7 +69,7 @@ const LoginForm = () => {
     <div className={style.loginContainer}>
       <div className={style.loginContent}>
         <NavLink to="/">
-          <img src="/logo_black.svg" alt="logo" className={style.logo} />
+          <img src="/bettered_black.svg" alt="BetterED" className={style.logo} />
         </NavLink>
         <form onSubmit={handleSubmit(onSubmit)} className={style.formContainer}>
           <h2 className={style.formTitle}>{t('auth.loginTitle')}</h2>

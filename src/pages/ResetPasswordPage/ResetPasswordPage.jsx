@@ -84,7 +84,7 @@ const ResetPasswordPage = () => {
           ) : (
             <div className={style.loginContent}>
               <NavLink to="/">
-                <img src="/logo_black.svg" alt="logo" className={style.logo} />
+                <img src="/bettered_black.svg" alt="BetterED" className={style.logo} />
               </NavLink>
               <form
                 onSubmit={handleSubmit(onSubmit)}
