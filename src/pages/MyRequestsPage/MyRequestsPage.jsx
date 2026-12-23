@@ -1566,6 +1566,7 @@ const MyRequestsPage = () => {
               closeModal={closeModal}
               onRefresh={fetchData}
               formType="request"
+              defaultMonth={startDate}
             />
           </ModalWindow>
           <ModalWindow

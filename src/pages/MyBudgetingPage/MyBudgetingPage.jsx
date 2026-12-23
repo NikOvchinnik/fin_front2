@@ -1368,7 +1368,11 @@ const MyBudgetingPage = () => {
             />
           </ModalWindow>
           <ModalWindow isModalOpen={isModalOpen} onCloseModal={closeModal}>
-            <BudgetNewForm closeModal={closeModal} onRefresh={fetchData} />
+            <BudgetNewForm
+              closeModal={closeModal}
+              onRefresh={fetchData}
+              defaultMonth={startDate}
+            />
           </ModalWindow>
           <ModalWindow
             isModalOpen={isModalBulkCreateOpen}

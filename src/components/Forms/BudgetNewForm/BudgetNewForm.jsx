@@ -26,7 +26,7 @@ import {
   periodToIsoDate,
 } from '../../../helpers/expenseCategories';
 
-const BudgetNewForm = ({ closeModal, onRefresh }) => {
+const BudgetNewForm = ({ closeModal, onRefresh, defaultMonth }) => {
   const { t } = useTranslation();
   const [UnitOptions, setUnitOptions] = useState([]);
   const [subdivisionOptions, setSubdivisionOptions] = useState([]);
@@ -39,18 +39,26 @@ const BudgetNewForm = ({ closeModal, onRefresh }) => {
   const userRole = useSelector(selectUserRole);
   const canViewSubdivision = isFinanceRole(userRole);
 
-  const defaultPeriod = dayjs().format('MM.YYYY');
+  const periodOptions = generateDefaultPeriods(12);
+  // Місяць зі сторінки, якщо він є серед доступних періодів; інакше поточний.
+  const pageMonth = defaultMonth ? dayjs(defaultMonth).format('MM.YYYY') : '';
+  const defaultPeriod = periodOptions.some(p => p.value === pageMonth)
+    ? pageMonth
+    : dayjs().format('MM.YYYY');
   const [selectedPeriod, setSelectedPeriod] = useState(defaultPeriod);
 
   const defaultWeeks = getWeeksOfMonth(defaultPeriod);
 
+  // Поточний тиждень для поточного місяця, перший тиждень для інших.
   const defaultWeek =
-    defaultWeeks.find(week => {
-      return (
-        dayjs().isAfter(dayjs(week.start).subtract(1, 'day')) &&
-        dayjs().isBefore(dayjs(week.end).add(1, 'day'))
-      );
-    })?.value || '';
+    (
+      defaultWeeks.find(week => {
+        return (
+          dayjs().isAfter(dayjs(week.start).subtract(1, 'day')) &&
+          dayjs().isBefore(dayjs(week.end).add(1, 'day'))
+        );
+      }) ?? defaultWeeks[0]
+    )?.value || '';
 
   useEffect(() => {
     const fetchData = async () => {
@@ -148,7 +156,7 @@ const BudgetNewForm = ({ closeModal, onRefresh }) => {
       type: 'select',
       name: 'period',
       label: t('labels.plannedPeriod'),
-      options: generateDefaultPeriods(12),
+      options: periodOptions,
       validation: { required: t('validation.required') },
       onChange: handlePeriodChange,
     },

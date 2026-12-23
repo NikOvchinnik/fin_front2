@@ -27,7 +27,7 @@ import { isCategoryAvailableOn } from '../../../helpers/expenseCategories';
 
 const refundIds = [15, 16, 17, 18, 19];
 
-const NewRequestForm = ({ closeModal, onRefresh, formType }) => {
+const NewRequestForm = ({ closeModal, onRefresh, formType, defaultMonth }) => {
   const { t } = useTranslation();
   const userRole = useSelector(selectUserRole);
   const canViewSubdivision = isFinanceRole(userRole);
@@ -108,8 +108,19 @@ const NewRequestForm = ({ closeModal, onRefresh, formType }) => {
     return date.add(1, 'week').day(2); // Чт/Пт/Сб → наступний вівторок
   };
 
+  // Для майбутнього місяця зі сторінки — його перший вівторок/четвер;
+  // для поточного чи минулого — найближчий дозволений день, як і раніше.
+  const getDefaultPaymentDate = () => {
+    const nearest = getNextTuesdayOrThursday();
+    const month = defaultMonth ? dayjs(defaultMonth).startOf('month') : null;
+    if (!month || !month.isAfter(dayjs(), 'month')) return nearest;
+    let date = month;
+    while (date.day() !== 2 && date.day() !== 4) date = date.add(1, 'day');
+    return date;
+  };
+
   const [paymentDate, setPaymentDate] = useState(() =>
-    getNextTuesdayOrThursday().format('YYYY-MM-DD')
+    getDefaultPaymentDate().format('YYYY-MM-DD')
   );
 
   const expenseCategoryOptions = expenseCategories
