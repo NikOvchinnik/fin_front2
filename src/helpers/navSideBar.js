@@ -26,7 +26,7 @@ export const getNavSideBar = (userId, isPayrollManager, hasFinanceStaffAccess) =
     page: 'Зарплатна відомість',
     pageKey: 'nav.payrollStatement',
     link: `/payroll-statement`,
-    icon: 'dollar',
+    icon: 'banknote',
   };
   const showFinanceEmployeesAccess = canAccessPayrollReview({
     hasFinanceStaffAccess,
@@ -51,7 +51,7 @@ export const getNavSideBar = (userId, isPayrollManager, hasFinanceStaffAccess) =
     page: 'Перевірка відомостей',
     pageKey: 'nav.payrollReview',
     link: `/payroll-review`,
-    icon: 'dollar',
+    icon: 'clipboard-check',
   };
 
   return [
@@ -285,7 +285,7 @@ export const getNavSideBar = (userId, isPayrollManager, hasFinanceStaffAccess) =
           page: 'Курс валют',
           pageKey: 'nav.exchangeRate',
           link: `/exchange-rate`,
-          icon: 'dollar',
+          icon: 'exchange',
         },
         {
           page: 'Історія',
