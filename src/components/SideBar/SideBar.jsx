@@ -96,8 +96,8 @@ const SideBar = () => {
         <div data-hw-spot="logo" className={style.logoContainer}>
           <NavLink to="/">
             <img
-              src="/logo_white.svg"
-              alt="logo"
+              src="/bettered_white.svg"
+              alt="BetterED"
               className={`${style.logo} ${
                 isCollapsed ? style.logoCollapsed : ''
               }`}
