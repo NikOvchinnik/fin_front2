@@ -100,6 +100,22 @@ export const updateEmployeePayrollExpenseValue = async (id, payload) => {
   }
 };
 
+// Разові рядки відомості (людина поза підлеглими, один місяць, лише бонус).
+export const getPayrollExtraRowEmployeeOptions = async () =>
+  axios.get('/api/employees/payroll-extra-rows/employee-options');
+
+export const createPayrollExtraRow = async payload =>
+  axios.post('/api/employees/payroll-extra-rows', payload);
+
+export const updatePayrollExtraRow = async (id, payload) =>
+  axios.put(`/api/employees/payroll-extra-rows/${id}`, payload);
+
+export const deletePayrollExtraRow = async id =>
+  axios.delete(`/api/employees/payroll-extra-rows/${id}`);
+
+export const updatePayrollExtraRowStatus = async (id, payload) =>
+  axios.put(`/api/employees/payroll-extra-rows/${id}/status`, payload);
+
 export const updateEmployeePayrollEntryStatus = async (id, payload) => {
   try {
     return await axios.put(`/api/employees/${id}/payroll-entry/status`, payload);

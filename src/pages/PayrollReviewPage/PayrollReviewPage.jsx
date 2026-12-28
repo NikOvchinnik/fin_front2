@@ -20,6 +20,7 @@ import {
   updateEmployeePayrollEntry,
   updateEmployeePayrollEntryStatus,
   updateEmployeePayrollExpenseValue,
+  updatePayrollExtraRowStatus,
   updatePayrollMonthSettings,
 } from '../../helpers/axios/employees';
 import { FILTER_ALL } from '../../helpers/status';
@@ -284,7 +285,9 @@ const formatEffectiveDate = isoDate => (isoDate ? dayjs(isoDate).format('DD.MM.Y
 // Рядок = призначення: в однієї людини кілька призначень, навіть в одного
 // керівника. Ключ стабільний — не залежить від того, чи є запис у базі.
 const getRowKey = employee =>
-  employee?.assignment_id != null
+  employee?.is_extra_row
+    ? `extra-${employee.extra_row_id}`
+    : employee?.assignment_id != null
     ? `assignment-${employee.assignment_id}`
     : `draft-${employee?.id}-${employee?.payroll_entry?.manager_id}`;
 
@@ -758,14 +761,21 @@ const PayrollReviewPage = () => {
     const unlockKey = getPeriodUnlockKey(employee, periodKey);
     setStatusUpdatingId(unlockKey);
     try {
-      const result = await updateEmployeePayrollEntryStatus(employee.id, {
-        month: monthParam,
-        assignment_id: employee.assignment_id,
-        manager_id: employee.payroll_entry?.manager_id,
-        status: newStatus,
-        period_key: periodKey,
-      });
-      applyMonthEntries(rowKey, result);
+      if (employee.is_extra_row) {
+        const row = await updatePayrollExtraRowStatus(employee.extra_row_id, { status: newStatus });
+        setEmployees(prev =>
+          prev.map(item => (getRowKey(item) === rowKey ? withRowClassName(row) : item))
+        );
+      } else {
+        const result = await updateEmployeePayrollEntryStatus(employee.id, {
+          month: monthParam,
+          assignment_id: employee.assignment_id,
+          manager_id: employee.payroll_entry?.manager_id,
+          status: newStatus,
+          period_key: periodKey,
+        });
+        applyMonthEntries(rowKey, result);
+      }
       if (newStatus === PAYROLL_ENTRY_STATUS.APPROVED) {
         Notify.success('Відомість затверджено.');
       } else if (newStatus === PAYROLL_ENTRY_STATUS.SENT_FOR_REVIEW) {
@@ -800,7 +810,10 @@ const PayrollReviewPage = () => {
   // (керівник ще взагалі нічого не зберігав): експортувати там нічого,
   // нема самого запису в базі, тому чекбокс недоступний саме для таких.
   const selectableEmployees = useMemo(
-    () => filteredEmployees.filter(employee => getSavedEntryIds(employee).length > 0),
+    () =>
+      filteredEmployees.filter(
+        employee => employee.is_extra_row || getSavedEntryIds(employee).length > 0
+      ),
     [filteredEmployees]
   );
 
@@ -828,16 +841,19 @@ const PayrollReviewPage = () => {
     // selectedEmployeeIds — рядкові rowKey (getRowKey), не самі entry.id
     // (потрібно ще й для "Чернеток" без payroll_entry) — тут дістаємо
     // реальні числові id записів для бекенду.
-    const entryIds = employees
-      .filter(employee => selectedEmployeeIds.has(getRowKey(employee)))
-      .flatMap(getSavedEntryIds);
-    if (entryIds.length === 0) return;
+    const selectedRows = employees.filter(employee => selectedEmployeeIds.has(getRowKey(employee)));
+    const entryIds = selectedRows.filter(employee => !employee.is_extra_row).flatMap(getSavedEntryIds);
+    const extraRowIds = selectedRows
+      .filter(employee => employee.is_extra_row)
+      .map(employee => employee.extra_row_id);
+    if (entryIds.length === 0 && extraRowIds.length === 0) return;
 
     setExportingToGoogle(true);
     try {
       const result = await exportPayrollReviewToGoogle({
         month: monthParam,
         entry_ids: entryIds,
+        extra_row_ids: extraRowIds,
       });
       Notify.success(
         `Експортовано ${result?.rows ?? 0} рядків у вкладку "${result?.sheet_name || ''}".`
@@ -962,6 +978,107 @@ const PayrollReviewPage = () => {
     </div>
   );
 
+  // Разовий рядок керівника: лише перегляд і рішення за статусом; редагує сам керівник.
+  const renderExtraRowCell = (employee, key) => {
+    const entry = employee.payroll_entry || {};
+    const statusValue = getStatusForEntry(entry);
+    const unlockKey = getPeriodUnlockKey(employee, null);
+    const isUpdating = statusUpdatingId === unlockKey;
+
+    if (key === 'local_full_name') {
+      return (
+        <div className={style.nameCellContainer}>
+          <span>{employee.local_full_name || '-'}</span>
+          <Tooltip title="Разовий рядок керівника: лише цей місяць, ставки немає — тільки бонус">
+            <span className={style.extraRowBadge}>разово</span>
+          </Tooltip>
+        </div>
+      );
+    }
+    if (key === 'currency') return entry.currency || '-';
+    if (key === 'bonus') {
+      return entry.bonus == null ? '-' : formatWholeAmount(entry.bonus, entry.currency);
+    }
+    if (key === 'taxes') {
+      if (entry.taxes == null) return '-';
+      return (
+        <Tooltip title={`${entry.tax_formula}. ${TAX_FORMULA_DESCRIPTIONS[entry.tax_formula] || ''}`}>
+          <span>{formatWholeAmount(entry.taxes, entry.currency)}</span>
+        </Tooltip>
+      );
+    }
+    if (key === 'total_accrued_currency') {
+      return entry.total_accrued_currency == null
+        ? '-'
+        : formatWholeAmount(entry.total_accrued_currency, entry.currency);
+    }
+    if (key === 'payroll_status') {
+      const statusMeta = PAYROLL_ENTRY_STATUS_META[statusValue];
+      if (!statusMeta) return '-';
+      return (
+        <span
+          className={style.statusBadge}
+          style={{ borderLeft: `4px solid ${statusMeta.color}`, color: statusMeta.color }}
+        >
+          {statusMeta.label}
+        </span>
+      );
+    }
+    if (key === 'action') {
+      if (statusValue !== PAYROLL_ENTRY_STATUS.SENT_FOR_REVIEW) {
+        return <div className={style.actionContainer}>-</div>;
+      }
+      return (
+        <div className={style.actionContainer}>
+          <Tooltip title="Затвердити">
+            <span>
+              <button
+                type="button"
+                className={style.approveBtn}
+                disabled={isUpdating}
+                onClick={() => handleChangeStatus(employee, null, PAYROLL_ENTRY_STATUS.APPROVED)}
+              >
+                <Icon id="check" className={style.actionIcon} />
+              </button>
+            </span>
+          </Tooltip>
+          <Tooltip title="Повернути на доопрацювання">
+            <span>
+              <button
+                type="button"
+                className={style.returnBtn}
+                disabled={isUpdating}
+                onClick={() =>
+                  handleChangeStatus(employee, null, PAYROLL_ENTRY_STATUS.NEEDS_REVISION)
+                }
+              >
+                <Icon id="x" className={style.actionIcon} />
+              </button>
+            </span>
+          </Tooltip>
+        </div>
+      );
+    }
+    if (key === 'distribution') return '0%';
+    if (key === 'month_working_days' || key === 'worked_days') return '0';
+    if (key === 'accrued' || key === 'vacation_compensation') {
+      return formatWholeAmount(0, entry.currency);
+    }
+    if (key.startsWith(EXPENSE_ITEM_KEY_PREFIX)) {
+      const itemValue = entry.expense_items?.[key.slice(EXPENSE_ITEM_KEY_PREFIX.length)];
+      return itemValue == null ? '' : formatWholeAmount(itemValue, 'UAH');
+    }
+    if (key === 'total_payout') {
+      return entry.total_payout == null ? '-' : formatWholeAmount(entry.total_payout, 'UAH');
+    }
+    const readOnlyKeys = [
+      'unit', 'department', 'subdivision', 'manager', 'tax_id', 'payment_form', 'payment_details',
+    ];
+    if (readOnlyKeys.includes(key)) return employee[key] || '-';
+    // Ставки в разовому рядку немає.
+    return '-';
+  };
+
   const columns = useMemo(
     () => [
       {
@@ -977,7 +1094,7 @@ const PayrollReviewPage = () => {
         cell: ({ row }) => (
           <Checkbox
             checked={selectedEmployeeIds.has(getRowKey(row.original))}
-            disabled={row.original.payroll_entry?.id == null}
+            disabled={!row.original.is_extra_row && row.original.payroll_entry?.id == null}
             onChange={() => toggleEmployeeSelection(getRowKey(row.original))}
             onClick={e => e.stopPropagation()}
           />
@@ -1019,6 +1136,8 @@ const PayrollReviewPage = () => {
         cell: ({ row }) => {
           const employee = row.original;
           const value = employee[key];
+
+          if (employee.is_extra_row) return renderExtraRowCell(employee, key);
 
           if (key === 'local_full_name') {
             const rowKey = getRowKey(employee);

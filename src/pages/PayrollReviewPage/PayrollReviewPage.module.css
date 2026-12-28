@@ -692,3 +692,15 @@
   cursor: not-allowed;
   opacity: 0.6;
 }
+
+/* Разовий рядок керівника (лише цей місяць, тільки бонус) */
+.extraRowBadge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: #ede7fb;
+  color: #5b3cc4;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
