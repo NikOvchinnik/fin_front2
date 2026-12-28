@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import { Notify } from 'notiflix';
-import { Checkbox, Tooltip, useMediaQuery } from '@mui/material';
+import { Autocomplete, Checkbox, TextField, Tooltip, useMediaQuery } from '@mui/material';
 import DocTitle from '../../components/DocTitle/DocTitle';
 import Icon from '../../components/Icon/Icon';
 import Form from '../../components/Form/Form';
@@ -12,13 +12,18 @@ import PaymentChangeNote from '../../components/PaymentChangeNote/PaymentChangeN
 import BulkEditPayrollForm from '../../components/Forms/BulkEditPayrollForm/BulkEditPayrollForm';
 import DateNavigator from '../../components/DateNavigator/DateNavigator';
 import {
+  createPayrollExtraRow,
   deleteEmployeePayrollSplit,
+  deletePayrollExtraRow,
   getEmployeeLookups,
   getMyTeamEmployees,
   getPayrollExpenseItems,
+  getPayrollExtraRowEmployeeOptions,
   updateEmployeePayrollEntry,
   updateEmployeePayrollEntryStatus,
   updateEmployeePayrollExpenseValue,
+  updatePayrollExtraRow,
+  updatePayrollExtraRowStatus,
 } from '../../helpers/axios/employees';
 import { FILTER_ALL } from '../../helpers/status';
 import { getWorkedDaysWarning } from '../../helpers/payrollDays';
@@ -33,6 +38,7 @@ import {
   clampToRange,
   employeeFields,
   formatWholeAmount,
+  taxFormulaOptions,
 } from '../../helpers/employees';
 import style from './PayrollStatementPage.module.css';
 
@@ -101,10 +107,40 @@ const isPayrollEntryLocked = employee => isEntryLocked(employee?.payroll_entry);
 
 // Масове редагування пише лише в перший рядок — людей з кількома рядками не даємо обрати.
 const isBulkSelectable = employee =>
-  !isPayrollEntryLocked(employee) && !hasMultipleRows(employee);
+  !employee?.is_extra_row && !isPayrollEntryLocked(employee) && !hasMultipleRows(employee);
 
 // Рядок відомості = призначення (в одного керівника буває два призначення людини).
-const getRowKey = employee => employee?.assignment_id ?? employee?.id;
+const getRowKey = employee =>
+  employee?.is_extra_row
+    ? `extra:${employee.extra_row_id}`
+    : employee?.assignment_id ?? employee?.id;
+
+// Разовий рядок: людина поза підлеглими, лише цей місяць і лише бонус.
+// Нульові колонки: ставки й днів у разовому рядку немає.
+const EXTRA_ROW_DISABLED_TAX_FORMULA = 'ставка + КП (6%+ЄСВ)';
+const EXTRA_ROW_ZERO_KEYS = {
+  distribution: '0%',
+  month_working_days: '0',
+  worked_days: '0',
+};
+const EXTRA_ROW_DELETABLE_STATUSES = [
+  PAYROLL_ENTRY_STATUS.DRAFT,
+  PAYROLL_ENTRY_STATUS.NEEDS_REVISION,
+];
+
+const getExtraRowMissingFields = employee => {
+  const entry = employee.payroll_entry || {};
+  return [
+    [employee.employee_id, 'ПІБ'],
+    [employee.unit, 'Unit'],
+    [employee.department, 'Department'],
+    [employee.subdivision, 'Subdivision'],
+    [entry.tax_formula, 'Бенефіти'],
+    [entry.bonus, 'Бонус'],
+  ]
+    .filter(([value]) => !value)
+    .map(([, label]) => label);
+};
 
 const getSegments = employee =>
   [employee.payroll_entry, ...(employee.extra_payroll_entries || [])].filter(Boolean);
@@ -373,6 +409,11 @@ const PayrollStatementPage = () => {
   // Згорнуті рядки (підрядки відрізків ставки та юнітів за замовчуванням розгорнуті).
   const [collapsedRowIds, setCollapsedRowIds] = useState(() => new Set());
   const [unitLookup, setUnitLookup] = useState([]);
+  const [lookups, setLookups] = useState({ unit: [], department: [], subdivision: [] });
+  const [extraEmployeeOptions, setExtraEmployeeOptions] = useState([]);
+  const [extraSavingKey, setExtraSavingKey] = useState(null);
+  const [isAddingExtraRow, setAddingExtraRow] = useState(false);
+  const [pendingExtraDelete, setPendingExtraDelete] = useState(null);
   const [splitSavingKey, setSplitSavingKey] = useState(null);
   const [pendingSplitDelete, setPendingSplitDelete] = useState(null); // { employee, entryData } | null
 
@@ -426,8 +467,18 @@ const PayrollStatementPage = () => {
       .then(result => setExpenseItemsBySubdivision(result || {}))
       .catch(() => setExpenseItemsBySubdivision({}));
     getEmployeeLookups()
-      .then(result => setUnitLookup(result?.units || []))
+      .then(result => {
+        setUnitLookup(result?.units || []);
+        setLookups({
+          unit: result?.units || [],
+          department: result?.departments || [],
+          subdivision: result?.subdivisions || [],
+        });
+      })
       .catch(() => setUnitLookup([]));
+    getPayrollExtraRowEmployeeOptions()
+      .then(result => setExtraEmployeeOptions(Array.isArray(result) ? result : []))
+      .catch(() => setExtraEmployeeOptions([]));
   }, []);
 
   // Вибір рядків скидається при зміні місяця — обране стосується конкретної
@@ -501,6 +552,7 @@ const PayrollStatementPage = () => {
     }
     setEditingCell({
       rowKey: getRowKey(employee),
+      extraRowId: employee.is_extra_row ? employee.extra_row_id : null,
       employeeId: employee.id,
       assignmentId: employee.assignment_id,
       periodKey: getPeriodKey(entryData),
@@ -557,6 +609,86 @@ const PayrollStatementPage = () => {
     }
   };
 
+  const replaceExtraRow = row => {
+    if (!row?.extra_row_id) return;
+    const rowKey = getRowKey(row);
+    setEmployees(prev =>
+      prev.map(item =>
+        getRowKey(item) === rowKey ? { ...row, className: getRowClassName(row) } : item
+      )
+    );
+  };
+
+  const handleAddExtraRow = async () => {
+    const subdivisionId =
+      lookups.subdivision.find(item => item.name === activeSubdivisionName)?.id ?? null;
+    setAddingExtraRow(true);
+    try {
+      const row = await createPayrollExtraRow({ month: monthParam, subdivision_id: subdivisionId });
+      setEmployees(prev => [...prev, { ...row, className: getRowClassName(row) }]);
+      Notify.success('Рядок додано — заповніть ПІБ, структуру та бонус.');
+    } catch (error) {
+      Notify.failure(getPayrollErrorMessage(error, 'Не вдалося додати рядок.'));
+    } finally {
+      setAddingExtraRow(false);
+    }
+  };
+
+  const handleExtraRowChange = async (employee, field, value) => {
+    if (editingCell) {
+      Notify.warning(UNSAVED_EDIT_WARNING);
+      return;
+    }
+    const savingKey = `${getRowKey(employee)}:${field}`;
+    setExtraSavingKey(savingKey);
+    try {
+      replaceExtraRow(await updatePayrollExtraRow(employee.extra_row_id, { field, value }));
+    } catch (error) {
+      Notify.failure(getPayrollErrorMessage(error, 'Не вдалося зберегти значення.'));
+    } finally {
+      setExtraSavingKey(null);
+    }
+  };
+
+  const handleExtraRowStatus = async (employee, newStatus) => {
+    const statusKey = `${getRowKey(employee)}:primary`;
+    setStatusUpdatingId(statusKey);
+    try {
+      replaceExtraRow(
+        await updatePayrollExtraRowStatus(employee.extra_row_id, { status: newStatus })
+      );
+      Notify.success(
+        newStatus === PAYROLL_ENTRY_STATUS.DRAFT
+          ? 'Можна редагувати — запис знову в чернетках.'
+          : 'Відправлено на перевірку.'
+      );
+    } catch (error) {
+      if (error?.response?.status === 409) {
+        Notify.warning('Статус уже змінився — онови сторінку.');
+      } else {
+        Notify.failure(getPayrollErrorMessage(error, 'Не вдалося змінити статус.'));
+      }
+    } finally {
+      setStatusUpdatingId(null);
+    }
+  };
+
+  const handleConfirmExtraDelete = async () => {
+    if (!pendingExtraDelete) return;
+    const rowKey = getRowKey(pendingExtraDelete);
+    setExtraSavingKey(`${rowKey}:delete`);
+    try {
+      await deletePayrollExtraRow(pendingExtraDelete.extra_row_id);
+      setEmployees(prev => prev.filter(item => getRowKey(item) !== rowKey));
+      setPendingExtraDelete(null);
+      Notify.success('Рядок видалено.');
+    } catch (error) {
+      Notify.failure(getPayrollErrorMessage(error, 'Не вдалося видалити рядок.'));
+    } finally {
+      setExtraSavingKey(null);
+    }
+  };
+
   const handleCancelEdit = () => {
     setEditingCell(null);
     setEditingValue('');
@@ -570,7 +702,20 @@ const PayrollStatementPage = () => {
   const handleSaveEdit = async () => {
     if (!editingCell) return;
     setSavingCell(true);
-    const { rowKey, employeeId, assignmentId, periodKey, splitNo, field } = editingCell;
+    const { rowKey, employeeId, assignmentId, periodKey, splitNo, field, extraRowId } = editingCell;
+    if (extraRowId) {
+      try {
+        const result = await updatePayrollExtraRow(extraRowId, { field, value: editingValue });
+        replaceExtraRow(result);
+        setEditingCell(null);
+        setEditingValue('');
+      } catch (error) {
+        Notify.failure(getPayrollErrorMessage(error, 'Не вдалося зберегти значення.'));
+      } finally {
+        setSavingCell(false);
+      }
+      return;
+    }
     const splitRowsBefore = countSplitRows(rowKey, periodKey);
     try {
       // Ручні статті витрат (calc_type="manual") — окремий ендпоінт, окремо для кожного рядка.
@@ -759,8 +904,11 @@ const PayrollStatementPage = () => {
       );
     }
     if (selectedSubdivision !== FILTER_ALL) {
+      // Разовий рядок без підрозділу видно в будь-якому табі, щоб не загубився.
       rows = rows.filter(
-        employee => employee.subdivision === selectedSubdivision
+        employee =>
+          employee.subdivision === selectedSubdivision ||
+          (employee.is_extra_row && !employee.subdivision)
       );
     }
     if (selectedCurrency !== FILTER_ALL) {
@@ -1003,6 +1151,264 @@ const PayrollStatementPage = () => {
     </div>
   );
 
+  const renderExtraSelect = (employee, field, currentValue, options, placeholder) => {
+    const isSaving = extraSavingKey === `${getRowKey(employee)}:${field}`;
+    return (
+      <select
+        className={`${style.unitSelect} ${currentValue ? '' : style.unitSelectEmpty}`}
+        value={currentValue ?? ''}
+        disabled={isSaving || Boolean(editingCell)}
+        onChange={event => handleExtraRowChange(employee, field, event.target.value || null)}
+      >
+        <option value="">{placeholder}</option>
+        {options.map(option => (
+          <option
+            key={option.value}
+            value={option.value}
+            disabled={option.disabled}
+            title={option.title}
+          >
+            {option.label}
+          </option>
+        ))}
+      </select>
+    );
+  };
+
+  const renderMissingBadge = missingFields => (
+    <Tooltip title={`Немає даних: ${missingFields.join(', ')}`}>
+      <span className={style.accruedMissingBadge}>-</span>
+    </Tooltip>
+  );
+
+  // Разовий рядок: власні поля замість полів призначення; ставки, днів і розподілу немає.
+  const renderExtraRowCell = (employee, key) => {
+    const entry = employee.payroll_entry || {};
+    const locked = isEntryLocked(entry);
+    const rowKey = getRowKey(employee);
+
+    if (key === 'local_full_name') {
+      const badge = (
+        <Tooltip title={`Разовий рядок: лише за ${monthParam}, картку співробітника не змінює`}>
+          <span className={style.extraRowBadge}>разово</span>
+        </Tooltip>
+      );
+      if (locked) {
+        return (
+          <div className={style.nameCellContainer}>
+            <span>{employee.local_full_name || '-'}</span>
+            {badge}
+          </div>
+        );
+      }
+      // ПІБ — лише зі списку співробітників, без довільного введення.
+      const selectedOption =
+        extraEmployeeOptions.find(option => option.id === employee.employee_id) || null;
+      return (
+        <div className={style.nameCellContainer}>
+          <Autocomplete
+            size="small"
+            className={style.extraNameInput}
+            options={extraEmployeeOptions}
+            value={selectedOption}
+            disabled={extraSavingKey === `${rowKey}:employee_id` || Boolean(editingCell)}
+            getOptionLabel={option => option.name}
+            isOptionEqualToValue={(option, value) => option.id === value?.id}
+            onChange={(_, option) => {
+              const nextId = option?.id ?? null;
+              if (nextId !== (employee.employee_id ?? null)) {
+                handleExtraRowChange(employee, 'employee_id', nextId);
+              }
+            }}
+            noOptionsText="Співробітника не знайдено"
+            renderInput={params => <TextField {...params} placeholder="Оберіть ПІБ" />}
+          />
+          {badge}
+        </div>
+      );
+    }
+
+    if (key === 'unit') {
+      if (locked) return employee.unit || '-';
+      return renderExtraSelect(
+        employee,
+        'unit_id',
+        employee.unit_details?.id,
+        lookups.unit.map(item => ({ value: item.id, label: item.name })),
+        'Оберіть Unit'
+      );
+    }
+
+    // Department і Subdivision — з таба при створенні, не редагуються.
+    if (key === 'department' || key === 'subdivision') return employee[key] || '-';
+
+    if (key === 'currency') return entry.currency || 'UAH';
+
+    if (EXTRA_ROW_ZERO_KEYS[key]) return EXTRA_ROW_ZERO_KEYS[key];
+
+    if (key === 'accrued' || key === 'vacation_compensation') {
+      return formatWholeAmount(0, entry.currency);
+    }
+
+    if (key.startsWith(EXPENSE_ITEM_KEY_PREFIX)) {
+      // Лише статті, куди потрапили бонус/бенефіти; решта порожні й не редагуються.
+      const itemValue = entry.expense_items?.[key.slice(EXPENSE_ITEM_KEY_PREFIX.length)];
+      return itemValue == null ? '' : formatWholeAmount(itemValue, 'UAH');
+    }
+
+    if (key === 'total_payout') {
+      return entry.total_payout == null ? '-' : formatWholeAmount(entry.total_payout, 'UAH');
+    }
+
+    if (key === 'payment_form' || key === 'payment_details') return employee[key] || '-';
+
+    if (key === 'bonus') {
+      if (isEditingSlot(employee, entry, key)) return renderEditCell({ min: 0 });
+      return (
+        <div className={style.viewCellContainer}>
+          <span>{entry.bonus == null ? '-' : formatWholeAmount(entry.bonus, entry.currency)}</span>
+          {!locked && (
+            <button
+              type="button"
+              className={style.rateEditBtn}
+              onClick={() => handleStartEdit(employee, entry, key, entry.bonus)}
+            >
+              <Icon id="edit" className={style.rateEditIcon} />
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    if (key === 'taxes') {
+      const amount =
+        entry.taxes == null ? (
+          renderMissingBadge(
+            [!entry.tax_formula && 'Бенефіти', entry.bonus == null && 'Бонус'].filter(Boolean)
+          )
+        ) : (
+          <Tooltip title={`${entry.tax_formula}. ${TAX_FORMULA_DESCRIPTIONS[entry.tax_formula] || ''}`}>
+            <span>{formatWholeAmount(entry.taxes, entry.currency)}</span>
+          </Tooltip>
+        );
+      if (locked) return amount;
+      return (
+        <div className={style.extraStackedCell}>
+          {renderExtraSelect(
+            employee,
+            'tax_formula',
+            entry.tax_formula,
+            // ЄСВ — раз на людину за місяць, у разовому рядку недоступне.
+            taxFormulaOptions.map(value =>
+              value === EXTRA_ROW_DISABLED_TAX_FORMULA
+                ? { value, label: value, disabled: true, title: 'Недоступно в разовому рядку' }
+                : { value, label: value }
+            ),
+            'Оберіть бенефіти'
+          )}
+          {amount}
+        </div>
+      );
+    }
+
+    if (key === 'total_accrued_currency') {
+      if (entry.total_accrued_currency == null) {
+        return renderMissingBadge(
+          [!entry.tax_formula && 'Бенефіти', entry.bonus == null && 'Бонус'].filter(Boolean)
+        );
+      }
+      return (
+        <Tooltip title="Бонус + бенефіти">
+          <span>{formatWholeAmount(entry.total_accrued_currency, entry.currency)}</span>
+        </Tooltip>
+      );
+    }
+
+    if (key === 'payroll_status') {
+      const statusMeta = PAYROLL_ENTRY_STATUS_META[getEntryStatus(entry)];
+      return (
+        <span
+          className={style.statusBadge}
+          style={{ borderLeft: `4px solid ${statusMeta.color}`, color: statusMeta.color }}
+        >
+          {statusMeta.label}
+        </span>
+      );
+    }
+
+    if (key === 'action') {
+      const statusValue = getEntryStatus(entry);
+      const isUpdating = statusUpdatingId === `${rowKey}:primary`;
+      const missingFields = getExtraRowMissingFields(employee);
+      const deleteButton = EXTRA_ROW_DELETABLE_STATUSES.includes(statusValue) && (
+        <Tooltip title="Видалити разовий рядок">
+          <span>
+            <button
+              type="button"
+              className={style.splitDeleteBtn}
+              disabled={isUpdating || Boolean(editingCell)}
+              onClick={() => setPendingExtraDelete(employee)}
+            >
+              <Icon id="trash" className={style.editIcon} />
+            </button>
+          </span>
+        </Tooltip>
+      );
+      if (statusValue === PAYROLL_ENTRY_STATUS.DRAFT) {
+        return (
+          <div className={style.actionContainer}>
+            <Tooltip
+              title={
+                missingFields.length > 0
+                  ? `Заповніть: ${missingFields.join(', ')}`
+                  : 'Відправити на перевірку'
+              }
+            >
+              <span>
+                <button
+                  type="button"
+                  className={style.sendReviewBtn}
+                  disabled={isUpdating || missingFields.length > 0 || Boolean(editingCell)}
+                  onClick={() =>
+                    handleExtraRowStatus(employee, PAYROLL_ENTRY_STATUS.SENT_FOR_REVIEW)
+                  }
+                >
+                  <Icon id="paper-plane" className={style.editIcon} />
+                </button>
+              </span>
+            </Tooltip>
+            {deleteButton}
+          </div>
+        );
+      }
+      if (statusValue === PAYROLL_ENTRY_STATUS.NEEDS_REVISION) {
+        return (
+          <div className={style.actionContainer}>
+            <Tooltip title="Редагувати">
+              <span>
+                <button
+                  type="button"
+                  className={style.rateEditBtn}
+                  disabled={isUpdating}
+                  onClick={() => handleExtraRowStatus(employee, PAYROLL_ENTRY_STATUS.DRAFT)}
+                >
+                  <Icon id="edit" className={style.rateEditIcon} />
+                </button>
+              </span>
+            </Tooltip>
+            {deleteButton}
+          </div>
+        );
+      }
+      return <div className={style.actionContainer}>-</div>;
+    }
+
+    if (key === 'tax_id') return employee.tax_id || '-';
+
+    // Ставки в разовому рядку немає.
+    return '-';
+  };
+
   const columns = useMemo(
     () => [
       {
@@ -1079,6 +1485,8 @@ const PayrollStatementPage = () => {
         cell: ({ row }) => {
           const employee = row.original;
           const value = employee[key];
+
+          if (employee.is_extra_row) return renderExtraRowCell(employee, key);
 
           if (key === 'local_full_name') {
             const isExpanded = !collapsedRowIds.has(getRowKey(employee));
@@ -1603,6 +2011,9 @@ const PayrollStatementPage = () => {
       collapsedRowIds,
       unitLookup,
       splitSavingKey,
+      lookups,
+      extraEmployeeOptions,
+      extraSavingKey,
       // Обробники в комірках читають місяць і список — без цього вони б застарівали.
       monthParam,
       employees,
@@ -1683,12 +2094,14 @@ const PayrollStatementPage = () => {
             setEndDate={setEndDate}
             onLoading={() => {}}
           />
-          {/* Тимчасово вимкнено — кейс "співробітник на 1 місяць" відкладено
-              (сама форма/бекенд-ендпоінт приберені, поки не повернемось до
-              цього кейсу — повертати доведеться разом). */}
-          <Tooltip title="Тимчасово недоступно">
+          <Tooltip title={`Разовий рядок лише за ${monthParam}: людина поза підлеглими, тільки бонус`}>
             <span>
-              <button type="button" className={style.primaryBtn} disabled>
+              <button
+                type="button"
+                className={style.primaryBtn}
+                disabled={isAddingExtraRow}
+                onClick={handleAddExtraRow}
+              >
                 <span className={style.plus}>+</span>
                 Додати співробітника
               </button>
@@ -1959,6 +2372,38 @@ const PayrollStatementPage = () => {
                 className={style.splitConfirmPrimaryBtn}
                 disabled={Boolean(splitSavingKey)}
                 onClick={handleConfirmSplitDelete}
+              >
+                Видалити
+              </button>
+            </div>
+          </div>
+        )}
+      </ModalWindow>
+
+      <ModalWindow
+        isModalOpen={Boolean(pendingExtraDelete)}
+        onCloseModal={() => setPendingExtraDelete(null)}
+      >
+        {pendingExtraDelete && (
+          <div className={style.splitConfirm}>
+            <p className={style.splitConfirmTitle}>Видалити разовий рядок?</p>
+            <p className={style.splitConfirmText}>
+              {pendingExtraDelete.local_full_name || 'Рядок без ПІБ'} — рядок зникне з
+              відомості за {monthParam}. Картки співробітника це не стосується.
+            </p>
+            <div className={style.splitConfirmActions}>
+              <button
+                type="button"
+                className={style.splitConfirmSecondaryBtn}
+                onClick={() => setPendingExtraDelete(null)}
+              >
+                Скасувати
+              </button>
+              <button
+                type="button"
+                className={style.splitConfirmPrimaryBtn}
+                disabled={Boolean(extraSavingKey)}
+                onClick={handleConfirmExtraDelete}
               >
                 Видалити
               </button>

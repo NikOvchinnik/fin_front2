@@ -682,3 +682,34 @@
 .multiValueExtra {
   min-height: 28px;
 }
+
+/* Разовий рядок (людина поза підлеглими, лише цей місяць) */
+.extraRowBadge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: #ede7fb;
+  color: #5b3cc4;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.extraNameInput {
+  min-width: 200px;
+  flex: 1;
+}
+
+.extraNameInput :global(.MuiInputBase-root) {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  font-size: 14px;
+  background: var(--white);
+}
+
+.extraStackedCell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
